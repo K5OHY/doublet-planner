@@ -146,6 +146,10 @@ details.sub-d[open] > summary { margin-bottom: 8px }
 .res .tag { display: inline-block; font: 600 11px var(--body); padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); margin-left: 6px; vertical-align: 1px }
 p.hint { margin: 0 }
 .diagram svg text { paint-order: stroke; stroke: var(--sky); stroke-width: 3px; stroke-linejoin: round }
+.patgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; align-items: start }
+.patgrid figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px }
+.patgrid figcaption { font-size: 12.5px; color: var(--muted) }
+.patstats { grid-template-columns: 1fr !important }
 </style><div class="wrap">
 <div class="top">
   <div>
@@ -232,6 +236,12 @@ p.hint { margin: 0 }
       <label class="field"><span>Balun losses</span><select id="bloss"><option value="ideal">None (ideal)</option><option value="low">Low (big current balun)</option><option value="typical" selected>Typical ferrite balun</option><option value="lossy">High (small or voltage type)</option></select></label>
     </div>
     <div class="row2">
+      <label class="field"><span>Line’s outside</span>
+        <select id="cm"><option value="off">Not modelled (ideal line)</option><option value="choke" selected>Current balun / choke</option><option value="perfect">Perfect choke</option><option value="none">No choke (voltage balun)</option></select></label>
+      <label class="field"><span>Line drops straight down, <span class="u">ft</span></span><input id="fdrop" data-len type="number" min="0" step="1" value="27"></label>
+    </div>
+    <p class="hint">Off-center feeds, short lines and bent lines push current onto the outside of the feedline. With this on, the line is modelled as a wire too: straight down for the drop, then level to the balun, then the coax to the radio. A current balun is taken as about 1 kΩ of common-mode choking.</p>
+    <div class="row2">
       <label class="field"><span>Coax to tuner</span>
         <select id="ctype"><option value="rg8x">RG-8X</option><option value="rg58">RG-58</option><option value="rg213" selected>RG-213</option><option value="lmr400">LMR-400</option></select></label>
       <label class="field"><span>Coax length, <span class="u">ft</span></span><input id="clen" data-len type="number" min="0" step="1" value="0"></label>
@@ -305,6 +315,22 @@ p.hint { margin: 0 }
     <div class="legend" id="swrLegend"></div>
   </div>
 
+  <div class="card" id="patCard">
+    <h2>Radiation pattern</h2>
+    <p class="sub">Gain over your ground at the centre of each band. Elevation: solid is broadside to the wire, dashed is off the wire ends. Rings are every 10 dB down from the peak.</p>
+    <div class="seg" role="group" aria-label="Pattern band" id="patBands" style="flex-wrap:wrap"></div>
+    <div class="patgrid">
+      <figure><figcaption>Elevation</figcaption><div id="patEl"></div></figure>
+      <figure><figcaption id="patAzLbl">Azimuth</figcaption><div id="patAz"></div></figure>
+      <div class="cut patstats" id="patStats"></div>
+    </div>
+    <p class="hint" id="patNote"></p>
+    <div class="scroll"><table>
+      <thead><tr><th>Band</th><th>Peak, dBi</th><th>Takeoff</th><th>At 10°, dBi</th><th>Feed loss</th><th>Peak at the radio, dBi</th></tr></thead>
+      <tbody id="patTable"></tbody>
+    </table></div>
+  </div>
+
   <div class="card">
     <h2>Cut list and export</h2>
     <div class="cut" id="cutList"></div>
@@ -327,11 +353,12 @@ p.hint { margin: 0 }
       <summary>How it works and how accurate it is</summary>
       <div class="notes">
         <p><b>Antenna.</b> The element is solved with a thin-wire method-of-moments model (mixed-potential integral equation, triangle current basis, about 22 segments per wavelength). It handles bends, so inverted-V legs, sloped and hanging end wires, and tapered whips are modeled as they are built. Telescoping whips taper from 10 mm to 3 mm diameter. Ground is an image scaled by the soil's reflection coefficient, which is good above about 0.1 λ.</p>
-        <p><b>Checked against NEC-2.</b> Across inverted-V doublets (44 and 88 ft) and tapered whip dipoles with hanging end wires, feed point impedance lands within about 4% of NEC-2 (median), and within 10% on all but a few very-high-impedance points. Flat wires agree within 1–2%.</p>
+        <p><b>How accurate.</b> The antenna solver agrees within 2% with an independent exact-kernel solver on uniform, tapered and stepped wires, and within about 1% with converged NEC-2 on uniform wires. NEC-2 itself is not reliable on tapered or stepped elements such as telescoping whips. Over ground it uses an image scaled by the Fresnel coefficient, which is within a few % of NEC’s Sommerfeld ground for wires above about 10 ft. It reads 15–20% low in resistance for wires that run down near the ground. Patterns agree with NEC-2 within 0.35 dB.</p>
         <p><b>Feedline.</b> Ladder line and coax are lossy transmission lines with the extra loss from standing waves included. Window line's velocity factor and loss change when wet, so pick lengths from the middle of a good stretch on the map.</p>
-        <p><b>Balun losses.</b> A real balun's ferrite core loses power, most when the impedance it sees is extreme. That loss also lowers the SWR the tuner sees, which is why some bands tune in practice even though little power reaches the antenna. The loss settings are estimates: "Typical" and "High" reproduce what a NanoVNA measured on a whip dipole with an LDG-style 4:1. Pick "None" to see the antenna and feedline alone.</p>
+        <p><b>Balun losses.</b> A real balun’s ferrite core loses power, most when the impedance it sees is extreme. That loss also lowers the SWR the tuner sees. The loss settings are rough estimates, not measurements: “High” can mean more than 90% of the power heating the balun on a short antenna’s low bands, which a balun at 100 W would not survive for long. Pick “None” to see the antenna and line alone, and load a NanoVNA sweep to see which setting matches your station.</p>
         <p><b>Tuners.</b> A band counts as matchable when the SWR at the tuner stays within the tuner's rating across the whole band. Tuner loss is estimated for a good L-network.</p>
-        <p><b>Not modeled.</b> Common-mode current on the feedline, nearby objects, the mast, and wire sag. Check with an analyzer at the shack end before cutting the final lengths.</p>
+        <p><b>The feedline’s outside.</b> With “Line’s outside” on, the feedline is a wire in the model: straight down for the drop, then level to the balun, then the coax to the radio. Differential current runs in the line as a transmission line, and common-mode current runs on its outside. This matters most for off-center feeds and short lines, where it can change the SWR at the tuner several times over and fill in pattern nulls. Checked against NEC-2 with the ladder line modelled as two real wires: SWR at the tuner within about 20%, about as close as NEC agrees with itself at two segment sizes. The jumper helper and the feedline map keep the antenna side fixed while the line length changes, so lengths far from yours are approximate.</p>
+        <p><b>Not modeled.</b> Nearby objects, the mast, wire sag, and loss in the whip metal and its joints. The current balun’s choking is taken as 1 kΩ; real ones vary with band. The SWR range on each band tile shows the effect of a ±3% velocity factor error, typical of wet or different line. Check with an analyzer at the shack end before cutting the final lengths.</p>
       </div>
     </details>
   </div>
@@ -702,6 +729,263 @@ function wireZ(f, pts, radii, feedVertex, ground) {
   const Ir = x[0][feedNode], Ii = x[1][feedNode], den = Ir * Ir + Ii * Ii;
   return [Ir / den, -Ii / den];
 }
+// ---------- Multi-wire solver ----------
+// Same thin-wire method of moments as wireZ (mixed-potential EFIE, rooftop basis, Galerkin testing,
+// image ground), generalised to any number of wires joined at shared end points. Used to put the
+// feedline's outside (common-mode path), the balun choke and the coax shield into the antenna model,
+// and to get the currents for radiation patterns.
+//
+// wires: [{ pts: [[x,y,z],...] metres, radii: [r per piece] }]
+// ports: [{ at: [x,y,z], dir: [dx,dy,dz] }]   delta-gap sources at a point where exactly two segments meet
+// loads: [{ at: [x,y,z], z: [R,X] }]           lumped series impedance at such a point
+// Returns { Y (port admittance, complex nPorts x nPorts as [re,im] pairs), solveCurrents(V) }.
+
+function wiresSolve(f, wires, ground, opts = {}) {
+  const k = 2 * Math.PI * f / C0, lam = C0 / f, w = 2 * Math.PI * f;
+  const Dmax = opts.dmax || lam / 22;
+  // ---- segments
+  const A = [], B = [], T = [], Ls = [], Ra = [];
+  for (const wr of wires) {
+    for (let i = 0; i + 1 < wr.pts.length; i++) {
+      const p = wr.pts[i], q = wr.pts[i + 1], len = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+      if (len < 1e-9) continue;
+      const n = Math.max(1, Math.ceil(len / Dmax)), t = [(q[0] - p[0]) / len, (q[1] - p[1]) / len, (q[2] - p[2]) / len], l = len / n;
+      for (let j = 0; j < n; j++) {
+        A.push([p[0] + t[0] * l * j, p[1] + t[1] * l * j, p[2] + t[2] * l * j]);
+        B.push(j === n - 1 ? q.slice() : [p[0] + t[0] * l * (j + 1), p[1] + t[1] * l * (j + 1), p[2] + t[2] * l * (j + 1)]);
+        T.push(t); Ls.push(l); Ra.push(wr.radii[i]);
+      }
+    }
+  }
+  const Ns = A.length;
+  // ---- nodes: merge coincident end points
+  const key = p => p.map(v => Math.round(v * 1e5)).join(',');
+  const nodes = new Map();
+  const attach = (p, s, end) => { const kk = key(p); if (!nodes.has(kk)) nodes.set(kk, []); nodes.get(kk).push({ s, end }); };
+  for (let s = 0; s < Ns; s++) { attach(A[s], s, 'A'); attach(B[s], s, 'B'); }
+  // ---- basis functions: each a pair of half-rooftops {s, x (1 = rising, i.e. node at B end), sg (current sign along t), dv (divergence)}
+  const basis = [], nodeBasis = new Map();
+  for (const [kk, att] of nodes) {
+    if (att.length < 2) continue;
+    const a = att[0];
+    const inHalf = { s: a.s, x: a.end === 'B' ? 1 : 0, sg: a.end === 'B' ? 1 : -1, dv: 1 / Ls[a.s] };
+    const list = [];
+    for (let j = 1; j < att.length; j++) {
+      const b = att[j];
+      const outHalf = { s: b.s, x: b.end === 'B' ? 1 : 0, sg: b.end === 'A' ? 1 : -1, dv: -1 / Ls[b.s] };
+      list.push(basis.length); basis.push([inHalf, outHalf]);
+    }
+    nodeBasis.set(kk, list);
+  }
+  const Nb = basis.length;
+  const [gr, gi] = groundGamma(f, ground), hasImg = gr !== 0 || gi !== 0;
+  // ---- segment-pair moments (same quadrature as wireZ)
+  const NM = Ns * Ns;
+  const mk = () => ({ r00: new Float64Array(NM), i00: new Float64Array(NM), r10: new Float64Array(NM), i10: new Float64Array(NM), r01: new Float64Array(NM), i01: new Float64Array(NM), r11: new Float64Array(NM), i11: new Float64Array(NM) });
+  const D = mk(), I = hasImg ? mk() : null;
+  const inv4pi = 1 / (4 * Math.PI);
+  function pair(M, idx, p, Aq, tq, lq, aq) {
+    const lp = Ls[p], Ap = A[p], tp = T[p];
+    const cx = Ap[0] + tp[0] * lp / 2 - (Aq[0] + tq[0] * lq / 2), cy = Ap[1] + tp[1] * lp / 2 - (Aq[1] + tq[1] * lq / 2), cz = Ap[2] + tp[2] * lp / 2 - (Aq[2] + tq[2] * lq / 2);
+    const dist = Math.hypot(cx, cy, cz), near = dist < 2.5 * Math.max(lp, lq);
+    const GXo = near ? GX : G4X, GWo = near ? GW : G4W;
+    let s00r = 0, s00i = 0, s10r = 0, s10i = 0, s01r = 0, s01i = 0, s11r = 0, s11i = 0;
+    for (let a = 0; a < GXo.length; a++) {
+      const up = lp * (1 + GXo[a]) / 2, wp = GWo[a] * lp / 2, sp = up / lp;
+      const ox = Ap[0] + tp[0] * up, oy = Ap[1] + tp[1] * up, oz = Ap[2] + tp[2] * up;
+      let i0r = 0, i0i = 0, i1r = 0, i1i = 0;
+      if (near) {
+        const dx = ox - Aq[0], dy = oy - Aq[1], dz = oz - Aq[2];
+        const u0 = dx * tq[0] + dy * tq[1] + dz * tq[2];
+        const rho2 = Math.max(dx * dx + dy * dy + dz * dz - u0 * u0, 0) + aq * aq, rho = Math.sqrt(rho2);
+        const S0 = Math.asinh((lq - u0) / rho) + Math.asinh(u0 / rho);
+        const S1 = Math.sqrt((lq - u0) ** 2 + rho2) - Math.sqrt(u0 * u0 + rho2) + u0 * S0;
+        i0r += S0; i1r += S1 / lq;
+        for (let b = 0; b < 8; b++) {
+          const uq = lq * (1 + GX[b]) / 2, wq = GW[b] * lq / 2;
+          const ex = ox - Aq[0] - tq[0] * uq, ey = oy - Aq[1] - tq[1] * uq, ez = oz - Aq[2] - tq[2] * uq;
+          const R = Math.sqrt(ex * ex + ey * ey + ez * ez + aq * aq), kr = k * R;
+          let gr_, gi_;
+          if (kr < 1e-3) { gr_ = -kr * kr / 2 / R; gi_ = -k + kr * kr * k / 6; } else { gr_ = (Math.cos(kr) - 1) / R; gi_ = -Math.sin(kr) / R; }
+          i0r += wq * gr_; i0i += wq * gi_; i1r += wq * gr_ * uq / lq; i1i += wq * gi_ * uq / lq;
+        }
+      } else {
+        for (let b = 0; b < 4; b++) {
+          const uq = lq * (1 + G4X[b]) / 2, wq = G4W[b] * lq / 2;
+          const ex = ox - Aq[0] - tq[0] * uq, ey = oy - Aq[1] - tq[1] * uq, ez = oz - Aq[2] - tq[2] * uq;
+          const R = Math.sqrt(ex * ex + ey * ey + ez * ez + aq * aq), kr = k * R;
+          const gr_ = Math.cos(kr) / R, gi_ = -Math.sin(kr) / R;
+          i0r += wq * gr_; i0i += wq * gi_; i1r += wq * gr_ * uq / lq; i1i += wq * gi_ * uq / lq;
+        }
+      }
+      s00r += wp * i0r; s00i += wp * i0i; s01r += wp * i1r; s01i += wp * i1i;
+      s10r += wp * sp * i0r; s10i += wp * sp * i0i; s11r += wp * sp * i1r; s11i += wp * sp * i1i;
+    }
+    M.r00[idx] = s00r * inv4pi; M.i00[idx] = s00i * inv4pi; M.r10[idx] = s10r * inv4pi; M.i10[idx] = s10i * inv4pi;
+    M.r01[idx] = s01r * inv4pi; M.i01[idx] = s01i * inv4pi; M.r11[idx] = s11r * inv4pi; M.i11[idx] = s11i * inv4pi;
+  }
+  const mirror = (M, i, j) => { M.r00[j] = M.r00[i]; M.i00[j] = M.i00[i]; M.r11[j] = M.r11[i]; M.i11[j] = M.i11[i]; M.r10[j] = M.r01[i]; M.i10[j] = M.i01[i]; M.r01[j] = M.r10[i]; M.i01[j] = M.i10[i]; };
+  for (let p = 0; p < Ns; p++) for (let q = p; q < Ns; q++) {
+    pair(D, p * Ns + q, p, A[q], T[q], Ls[q], Ra[q]);
+    if (q > p) mirror(D, p * Ns + q, q * Ns + p);
+    if (hasImg) {
+      pair(I, p * Ns + q, p, [A[q][0], A[q][1], -A[q][2]], [T[q][0], T[q][1], -T[q][2]], Ls[q], Ra[q]);
+      if (q > p) mirror(I, p * Ns + q, q * Ns + p);
+    }
+  }
+  const mom = (M, idx, x, y) => {
+    if (x && y) return [M.r11[idx], M.i11[idx]];
+    if (x && !y) return [M.r10[idx] - M.r11[idx], M.i10[idx] - M.i11[idx]];
+    if (!x && y) return [M.r01[idx] - M.r11[idx], M.i01[idx] - M.i11[idx]];
+    return [M.r00[idx] - M.r10[idx] - M.r01[idx] + M.r11[idx], M.i00[idx] - M.i10[idx] - M.i01[idx] + M.i11[idx]];
+  };
+  // ---- assemble
+  const Zr = new Float64Array(Nb * Nb), Zi = new Float64Array(Nb * Nb);
+  const cA = w * MU0, cP = 1 / (w * EPS0);
+  for (let m = 0; m < Nb; m++) for (let n = 0; n < Nb; n++) {
+    let vr = 0, vi = 0, sr = 0, si = 0;
+    for (const hp of basis[m]) for (const hq of basis[n]) {
+      const p = hp.s, q = hq.s, idx = p * Ns + q, tp = T[p], tq = T[q], sg = hp.sg * hq.sg;
+      const dot = sg * (tp[0] * tq[0] + tp[1] * tq[1] + tp[2] * tq[2]);
+      const [ar, ai] = mom(D, idx, hp.x, hq.x);
+      vr += dot * ar; vi += dot * ai;
+      const dd = hp.dv * hq.dv;
+      sr += dd * D.r00[idx]; si += dd * D.i00[idx];
+      if (hasImg) {
+        const doti = sg * (tp[0] * tq[0] + tp[1] * tq[1] - tp[2] * tq[2]);
+        const [br, bi] = mom(I, idx, hp.x, hq.x);
+        vr += doti * (gr * br - gi * bi); vi += doti * (gr * bi + gi * br);
+        const s0r = I.r00[idx], s0i = I.i00[idx];
+        sr += dd * (gr * s0r - gi * s0i); si += dd * (gr * s0i + gi * s0r);
+      }
+    }
+    Zr[m * Nb + n] = -cA * vi + cP * si;
+    Zi[m * Nb + n] = cA * vr - cP * sr;
+  }
+  // ---- ports and loads: find the single basis at a 2-segment node, and its sign relative to dir
+  function basisAt(pt, dir) {
+    const list = nodeBasis.get(key(pt));
+    if (!list || list.length !== 1) throw new Error('port/load must sit where exactly two segments meet: ' + pt.map(v => v.toFixed(3)));
+    const b = list[0], h = basis[b][1], t = T[h.s];
+    const sgn = dir ? Math.sign(h.sg * (t[0] * dir[0] + t[1] * dir[1] + t[2] * dir[2])) || 1 : 1;
+    return { b, sgn };
+  }
+  for (const L of (opts.loads || [])) { const { b } = basisAt(L.at); Zr[b * Nb + b] += L.z[0]; Zi[b * Nb + b] += L.z[1]; }
+  const ports = (opts.ports || []).map(P => basisAt(P.at, P.dir));
+  // ---- LU factorisation (partial pivoting), reused for every right-hand side
+  const piv = new Int32Array(Nb);
+  for (let col = 0; col < Nb; col++) {
+    let p = col, best = -1;
+    for (let r = col; r < Nb; r++) { const v = Zr[r * Nb + col] ** 2 + Zi[r * Nb + col] ** 2; if (v > best) { best = v; p = r; } }
+    piv[col] = p;
+    if (p !== col) for (let c = 0; c < Nb; c++) {
+      let t = Zr[p * Nb + c]; Zr[p * Nb + c] = Zr[col * Nb + c]; Zr[col * Nb + c] = t;
+      t = Zi[p * Nb + c]; Zi[p * Nb + c] = Zi[col * Nb + c]; Zi[col * Nb + c] = t;
+    }
+    const pr = Zr[col * Nb + col], pi = Zi[col * Nb + col], pd = pr * pr + pi * pi;
+    for (let r = col + 1; r < Nb; r++) {
+      const er = Zr[r * Nb + col], ei = Zi[r * Nb + col];
+      if (er === 0 && ei === 0) continue;
+      const fr = (er * pr + ei * pi) / pd, fi = (ei * pr - er * pi) / pd;
+      Zr[r * Nb + col] = fr; Zi[r * Nb + col] = fi;
+      for (let c = col + 1; c < Nb; c++) {
+        const ar = Zr[col * Nb + c], ai = Zi[col * Nb + c];
+        Zr[r * Nb + c] -= fr * ar - fi * ai; Zi[r * Nb + c] -= fr * ai + fi * ar;
+      }
+    }
+  }
+  function luSolve(br0, bi0) {
+    const xr = Float64Array.from(br0), xi = Float64Array.from(bi0);
+    for (let col = 0; col < Nb; col++) {
+      const p = piv[col];
+      if (p !== col) { let t = xr[p]; xr[p] = xr[col]; xr[col] = t; t = xi[p]; xi[p] = xi[col]; xi[col] = t; }
+    }
+    for (let col = 0; col < Nb; col++) {
+      for (let r = col + 1; r < Nb; r++) {
+        const fr = Zr[r * Nb + col], fi = Zi[r * Nb + col];
+        if (fr === 0 && fi === 0) continue;
+        xr[r] -= fr * xr[col] - fi * xi[col]; xi[r] -= fr * xi[col] + fi * xr[col];
+      }
+    }
+    for (let r = Nb - 1; r >= 0; r--) {
+      let sr = xr[r], si = xi[r];
+      for (let c = r + 1; c < Nb; c++) { const ar = Zr[r * Nb + c], ai = Zi[r * Nb + c]; sr -= ar * xr[c] - ai * xi[c]; si -= ar * xi[c] + ai * xr[c]; }
+      const pr = Zr[r * Nb + r], pi = Zi[r * Nb + r], pd = pr * pr + pi * pi;
+      xr[r] = (sr * pr + si * pi) / pd; xi[r] = (si * pr - sr * pi) / pd;
+    }
+    return [xr, xi];
+  }
+  // V: [[re,im] per port] -> basis currents
+  function solveCurrents(V) {
+    const br = new Float64Array(Nb), bi = new Float64Array(Nb);
+    ports.forEach((P, i) => { br[P.b] += P.sgn * V[i][0]; bi[P.b] += P.sgn * V[i][1]; });
+    const [xr, xi] = luSolve(br, bi);
+    const portI = ports.map(P => [P.sgn * xr[P.b], P.sgn * xi[P.b]]);
+    // current at both ends of each segment, along +t
+    const Iseg = Array.from({ length: Ns }, () => [0, 0, 0, 0]);   // [IAr, IAi, IBr, IBi]
+    basis.forEach((hs, n) => hs.forEach(h => { const o = h.x ? 2 : 0; Iseg[h.s][o] += h.sg * xr[n]; Iseg[h.s][o + 1] += h.sg * xi[n]; }));
+    return { portI, Iseg };
+  }
+  const Y = ports.map(() => []);
+  ports.forEach((_, j) => {
+    const V = ports.map((__, i) => [i === j ? 1 : 0, 0]);
+    solveCurrents(V).portI.forEach((c, i) => { Y[i][j] = c; });
+  });
+  return { Y, solveCurrents, segs: { A, B, T, Ls }, k };
+}
+
+// Far field of the solved currents. th, ph in radians (th from zenith).
+// Returns E-field factors [Eth_re, Eth_im, Eph_re, Eph_im] scaled so that U = (|Eth|^2 + |Eph|^2) / (2 eta), r = 1.
+// Ground reflection by plane-wave Fresnel coefficients (as in NEC's far field); nothing below the horizon over ground.
+function farField(sol, cur, th, ph, ground, f) {
+  const { A, T, Ls } = sol.segs, k = sol.k, Iseg = cur.Iseg, w = 2 * Math.PI * f;
+  const st = Math.sin(th), ct = Math.cos(th), sp = Math.sin(ph), cp = Math.cos(ph);
+  const rh = [st * cp, st * sp, ct], thv = [ct * cp, ct * sp, -st], phv = [-sp, cp, 0];
+  const img = ground.type !== 'free';
+  const acc = (zs) => {   // zs = +1 direct, -1 PEC image (position z -> -z, current horizontal reversed, vertical kept)
+    let ar = 0, ai = 0, br = 0, bi = 0;
+    for (let s = 0; s < A.length; s++) {
+      const t = zs > 0 ? T[s] : [-T[s][0], -T[s][1], T[s][2]];
+      const tt = t[0] * thv[0] + t[1] * thv[1] + t[2] * thv[2], tp = t[0] * phv[0] + t[1] * phv[1] + t[2] * phv[2];
+      if (Math.abs(tt) < 1e-15 && Math.abs(tp) < 1e-15) continue;
+      const l = Ls[s], [IAr, IAi, IBr, IBi] = Iseg[s];
+      let sr = 0, si = 0;
+      for (let g = 0; g < 4; g++) {
+        const u = l * (1 + G4X[g]) / 2, wg = G4W[g] * l / 2, x = u / l;
+        const px = A[s][0] + T[s][0] * u, py = A[s][1] + T[s][1] * u, pz = zs * (A[s][2] + T[s][2] * u);
+        const ph_ = k * (rh[0] * px + rh[1] * py + rh[2] * pz), c = Math.cos(ph_), sn = Math.sin(ph_);
+        const ir = IAr * (1 - x) + IBr * x, ii = IAi * (1 - x) + IBi * x;
+        sr += wg * (ir * c - ii * sn); si += wg * (ir * sn + ii * c);
+      }
+      ar += tt * sr; ai += tt * si; br += tp * sr; bi += tp * si;
+    }
+    return [ar, ai, br, bi];
+  };
+  let [ar, ai, br, bi] = acc(1);
+  if (img) {
+    if (ct < 0) return [0, 0, 0, 0];
+    const [Rv, Rh] = fresnel(ct, ground, f);
+    const [cr, ci, dr, di] = acc(-1);
+    // theta part gets Rv (PEC = +1); phi part gets -Rh (PEC = -1 -> +1 on the PEC image field)
+    ar += Rv[0] * cr - Rv[1] * ci; ai += Rv[0] * ci + Rv[1] * cr;
+    br += -(Rh[0] * dr - Rh[1] * di); bi += -(Rh[0] * di + Rh[1] * dr);
+  }
+  const s = w * MU0 / (4 * Math.PI);   // |E| r = (w mu / 4 pi) |F|; the -j phase is dropped
+  return [s * ar, s * ai, s * br, s * bi];
+}
+// Plane-wave reflection coefficients at elevation sin(psi) = cos(theta).
+function fresnel(sinPsi, ground, f) {
+  if (ground.type === 'perfect') return [[1, 0], [-1, 0]];
+  const er = ground.er, ei = -ground.sigma / (2 * Math.PI * f * EPS0);
+  const cos2 = 1 - sinPsi * sinPsi;
+  // root = sqrt(eps - cos^2)
+  const xr = er - cos2, xi = ei, m = Math.hypot(xr, xi), rr = Math.sqrt((m + xr) / 2), ri = Math.sign(xi) * Math.sqrt((m - xr) / 2);
+  const div = (a, b) => { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+  const Rh = div([sinPsi - rr, -ri], [sinPsi + rr, ri]);
+  const es = [er * sinPsi, ei * sinPsi];
+  const Rv = div([es[0] - rr, es[1] - ri], [es[0] + rr, es[1] + ri]);
+  return [Rv, Rh];
+}
 // ================= Data =================
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -767,7 +1051,7 @@ const PRESETS = [
     { id: 'ocf67', name: 'OCF / Windom 67 ft (4:1 at feed)', a: 22, b: 45, ht: 30, ftype: 'rg8x', flen: 50, ratio: 4, bloc: 'feed', bands: B40, prio: P4, note: 'Half-size Windom for 40–10 m.' },
   ] },
   { group: 'Portable whips', items: [
-    { id: 'whip', name: 'OCF whip dipole, 12 + 20 ft', a: 12, b: 17, tailB: 3, tailAngB: 90, whip: true, ht: 28, ground: '13,0.002', flen: 32.8, ratio: 4, bloss: 'lossy', bands: B40, prio: P4, aMax: 17, bMax: 17, note: 'Two 17 ft whips: one collapsed to 12 ft, the other full with 3 ft of wire hanging from the tip. 10 m of 450 Ω line to a 4:1. Balun set to Lossy, which matches an autotuner finding a match on 40–10 m with this setup.' },
+    { id: 'whip', name: 'OCF whip dipole, 12 + 20 ft', a: 12, b: 17, tailB: 3, tailAngB: 90, whip: true, ht: 28, ground: '13,0.002', flen: 32.8, ratio: 4, cm: 'choke', fdrop: 27, bands: B40, prio: P4, aMax: 17, bMax: 17, note: 'Two 17 ft whips: one collapsed to 12 ft, the other full with 3 ft of wire hanging from the tip. 10 m of 450 Ω line drops 27 ft straight down, then runs level to a 4:1 current balun. Balun loss is a typical estimate until it is measured.' },
     { id: 'whip40', name: 'Whip dipole + 40 ft wire for 40 m', a: 17, b: 17, tailA: 3, tailAngA: 90, tailB: 40, tailAngB: 45, whip: true, ht: 28, ground: '13,0.002', flen: 32.8, ratio: 4, bands: ['40', '30', '20'], prio: ['40'], aMax: 17, bMax: 17, note: 'Both 17 ft whips full, 3 ft hanging on one side, a 40 ft wire sloped to a stake on the other.' },
     { id: 'whip34', name: 'Center-fed whip dipole, 2 × 17 ft', t: 34, whip: true, ht: 25, ground: '13,0.002', flen: 32.8, ratio: 4, bands: B20, prio: ['20', '15', '10'], note: 'Two 17 ft whips fully extended, center-fed with ladder line.' },
   ] },
@@ -851,6 +1135,7 @@ function readState() {
     ratio: RATIO, bloc: $('bloc').value, bloss: BLOSS[$('bloss').value],
     coax: clen > 0 ? { line: lineById($('ctype').value), len: clen } : null,
     tmax: +$('tuner').value, pwr: Math.max(1, +$('pwr').value || 100), bands,
+    cm: $('cm').value, fdrop: Math.max(0, getLen('fdrop')), clen,
   };
 }
 
@@ -879,12 +1164,73 @@ const isSimple = g => !g.whip && g.droop === 0 && !(g.tailA > 0) && !(g.tailB > 
 const geoKey = (g, ground) => [g.a.toFixed(3), g.b.toFixed(3), g.ht, g.droop, g.whip ? 'w' : g.radius, g.tailA, g.tailAngA, g.tailB, g.tailAngB, ground.type, ground.er, ground.sigma].join('|');
 
 // ================= Physics chain =================
+// Feedline outside (common mode). FEED is set from the controls on every recompute.
+// cm: 'off' = ideal balanced line, nothing on its outside; 'perfect' = line modelled, perfect choke at the balun;
+// 'choke' = current balun (about 1 kΩ of common-mode choking) with coax beyond it; 'none' = no choking (voltage balun).
+let FEED = { cm: 'off' };
+const CHOKE_Z = [1000, 0], CM_RADIUS = 0.004, BRIDGE = 0.0125;
+const feedKey = F => F.cm === 'off' ? 'off' : [F.cm, F.bloc, F.flen.toFixed(2), F.fdrop.toFixed(2), F.clen.toFixed(2)].join(',');
+function feedFrom(s) { return { cm: s.cm, bloc: s.bloc, flen: s.flen, fdrop: s.fdrop, clen: s.clen }; }
+const unit3 = v => { const n = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
+// Antenna plus the feedline's outside as joined wires. Ports A->B on both sides of a short bridge; the line's
+// outside attaches at the bridge centre. Returns null when the feed model adds nothing (plain antenna).
+function feedSystem(g, F) {
+  const G = buildGeom(g), P = G.pts[G.feed];
+  let total = 0; for (let i = 0; i + 1 < G.pts.length; i++) total += Math.hypot(G.pts[i + 1][0] - G.pts[i][0], G.pts[i + 1][1] - G.pts[i][1], G.pts[i + 1][2] - G.pts[i][2]);
+  const out = { G, total };
+  if (F.cm === 'off' || (F.cm === 'perfect' && F.bloc === 'feed')) {
+    out.wires = [{ pts: G.pts, radii: G.radii }];
+    out.ports = [{ at: P, dir: unit3(G.pts[G.feed + 1].map((v, j) => v - P[j])) }];
+    out.loads = []; out.split = false; return out;
+  }
+  const dA = unit3(G.pts[G.feed - 1].map((v, j) => v - P[j])), dB = unit3(G.pts[G.feed + 1].map((v, j) => v - P[j]));
+  const PA = P.map((v, j) => v + BRIDGE * dA[j]), PB = P.map((v, j) => v + BRIDGE * dB[j]);
+  const wires = [
+    { pts: [...G.pts.slice(0, G.feed), PA], radii: G.radii.slice(0, G.feed) },
+    { pts: [PA, P, PB], radii: [G.radii[G.feed - 1], G.radii[G.feed]] },
+    { pts: [PB, ...G.pts.slice(G.feed + 1)], radii: G.radii.slice(G.feed) },
+  ];
+  const loads = [], zmin = 0.3;
+  // route of the line's outside: straight down for the drop, then level, away from the antenna (+X)
+  const L = F.flen * FT, drop = Math.min(F.fdrop * FT, L, Math.max(P[2] - zmin, 0));
+  const route = [P];
+  let top = P;
+  if (F.bloc === 'feed') { top = [P[0], P[1], P[2] - 0.05]; route.push(top); if (F.cm === 'choke') loads.push({ at: top, z: CHOKE_Z }); }
+  const zb = top[2] - Math.max(0, drop - (top === P ? 0 : 0.05));
+  if (drop > 0.06) route.push([P[0], P[1], zb]);
+  const hor = L - (P[2] - zb);
+  if (hor > 0.06) route.push([P[0] + hor, P[1], zb]);
+  const E = route[route.length - 1];
+  wires.push({ pts: route, radii: route.slice(1).map(() => CM_RADIUS) });
+  if (F.bloc === 'shack' && F.cm !== 'perfect') {
+    // coax shield beyond the balun, to the radio: the coax run, or 3 ft when none is entered
+    const cl = Math.max(F.clen, 3) * FT, h = Math.max(E[2], zmin);
+    const sh = [E]; if (h !== E[2]) sh.push([E[0], E[1], h]); sh.push([E[0] + cl, E[1], h]);
+    wires.push({ pts: sh, radii: sh.slice(1).map(() => 0.0035) });
+    if (F.cm === 'choke') loads.push({ at: E, z: CHOKE_Z });
+  }
+  out.wires = wires; out.ports = [{ at: PA, dir: dB }, { at: PB, dir: dB }]; out.loads = loads; out.split = true;
+  return out;
+}
+function solveSystem(f, g, ground, F) {
+  const sys = feedSystem(g, F), lam = C0 / f;
+  const sol = wiresSolve(f, sys.wires, ground, { dmax: Math.min(lam / 22, sys.total / 26), ports: sys.ports, loads: sys.loads });
+  return { sys, sol };
+}
+// Impedance at the top of the feedline (differential), including the line's outside when modelled.
+function systemZ(sol, split) {
+  const Y = sol.Y;
+  if (!split) { const y = Y[0][0], d = y[0] * y[0] + y[1] * y[1]; return [y[0] / d, -y[1] / d]; }
+  const sr = Y[0][0][0] + Y[0][1][0] + Y[1][0][0] + Y[1][1][0], si = Y[0][0][1] + Y[0][1][1] + Y[1][0][1] + Y[1][1][1], d = sr * sr + si * si;
+  return [4 * sr / d, -4 * si / d];
+}
 const zCache = new Map();
 function antZ(f, g, ground) {
-  const key = f + '|' + geoKey(g, ground);
+  const key = f + '|' + geoKey(g, ground) + '|' + feedKey(FEED);
   let z = zCache.get(key);
   if (!z) {
-    if (isSimple(g)) z = ocfZ(f, g.a * FT, g.b * FT, g.radius, g.ht * FT, ground);
+    if (FEED.cm !== 'off') { const { sys, sol } = solveSystem(f, g, ground, FEED); z = systemZ(sol, sys.split); }
+    else if (isSimple(g)) z = ocfZ(f, g.a * FT, g.b * FT, g.radius, g.ht * FT, ground);
     else { const G = buildGeom(g); z = wireZ(f, G.pts, G.radii, G.feed, ground); }
     zCache.set(key, z); if (zCache.size > 150000) zCache.clear();
   }
@@ -893,7 +1239,8 @@ function antZ(f, g, ground) {
 // Fast stand-in used to pre-rank finder candidates: same legs, straight and flat, uniform radius.
 function antZfast(f, g, ground) {
   const flat = { ...g, whip: false, droop: 0, tailA: 0, tailB: 0, radius: g.whip ? 0.0032 : g.radius, a: g.a + g.tailA * 0.75, b: g.b + g.tailB * 0.75 };
-  return antZ(f, flat, ground);
+  const F = FEED; FEED = { cm: 'off' };
+  try { return antZ(f, flat, ground); } finally { FEED = F; }
 }
 function cdiv(a, b) { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; }
 // Balun core loss: returns the impedance with the shunt in place, and the share of power that gets past it.
@@ -948,6 +1295,7 @@ let S, ZS, EV = {}, mapData, timer, sweepJob = 0;
 function schedule(now) { clearTimeout(timer); $('busy').hidden = false; timer = setTimeout(computeAll, now ? 0 : 160); }
 function computeAll() {
   S = readState();
+  FEED = feedFrom(S);
   ZS = S.bands.map(b => b.freqs.map(f => antZ(f, S.geo, S.ground)));
   EV = {};
   for (const r of RATIOS) EV[r] = S.bands.map((b, i) => evalBand(b, ZS[i], S, S.flen, r));
@@ -956,7 +1304,7 @@ function computeAll() {
   $('htLbl').firstChild.textContent = g.droop ? 'Apex height, ' : 'Feed point height, ';
   $('customLine').hidden = $('ftype').value !== 'custom';
   $('tailSum').textContent = (g.tailA || g.tailB) ? `${g.tailA ? fmtL(g.tailA) : '–'} / ${g.tailB ? fmtL(g.tailB) : '–'}` : 'none';
-  renderWarnings(); renderDiagram(); renderVerdict(); renderBoard(); renderJumpers(); renderMap(); renderCut(); renderTable(); save();
+  renderWarnings(); renderDiagram(); renderVerdict(); renderBoard(); renderJumpers(); renderMap(); renderCut(); renderTable(); renderPattern(); save();
   renderSWR(true); startSweep();
   $('busy').hidden = true;
 }
@@ -1011,8 +1359,10 @@ function renderBoard() {
     const pills = TCLASSES.map(tc => `<i class="${e.worst <= tc.max ? 'y' : ''} ${tc.max === S.tmax ? 'me' : ''}" title="${tc.name} (${tc.max}:1)">${e.worst <= tc.max ? '✓' : '✕'} ${tc.name}</i>`).join('');
     const where = e.bal > e.line && e.bal > 1 ? ' (mostly balun)' : e.line > 1 ? ' (mostly feedline)' : '';
     const ms = MEAS ? measWorst(b) : null;
+    const rng = [0.97, 1.03].map(k => evalBand(b, ZS[i], { ...S, vf: S.vf * k }, S.flen, S.ratio, false).worst), lo = Math.min(e.worst, ...rng), hi = Math.max(e.worst, ...rng);
     t.innerHTML = `<div class="hd"><span class="bn">${b.prio ? '★' : ''}${b.n} m</span><span class="sw">${fswr(e.worst)}</span></div>
       <span class="fr">${b.lo.toFixed(3)}–${b.hi.toFixed(3)} MHz</span>
+      <span class="fr" title="Worst SWR if the line's velocity factor is 3% lower or higher (wet or different line)">VF ±3%: ${fswr(lo)} to ${fswr(hi)}</span>
       <div class="tuners">${pills}</div>
       <span class="ls">${e.worst <= S.tmax ? `Loss <b>${fdb(e.total)}</b>${where}` : e.worst <= S.tmax * 1.6 ? `Borderline: needs about ${Math.ceil(e.worst)}:1. Many autotuners reach a bit past their rating.` : `Needs about ${Math.ceil(Math.min(e.worst, 999))}:1 tuner range`}</span>
       ${ms ? `<span class="ms">Measured ${fswr(ms)}</span>` : ''}`;
@@ -1199,7 +1549,7 @@ $('map').addEventListener('click', ev => { const h = mapHit(ev); if (h) { setLen
 const sweepF = []; for (let i = 0; i <= 150; i++) sweepF.push(1.8e6 * Math.pow(30 / 1.8, i / 150));
 let sweepZ = null, sweepKey = '';
 function startSweep() {
-  const key = geoKey(S.geo, S.ground);
+  const key = geoKey(S.geo, S.ground) + '|' + feedKey(FEED);
   if (key === sweepKey && sweepZ && sweepZ.every(Boolean)) { renderSWR(); return; }
   sweepKey = key; sweepZ = new Array(sweepF.length).fill(null);
   const job = ++sweepJob, g = S.geo, gr = S.ground; let i = 0;
@@ -1245,6 +1595,98 @@ function renderSWR(skeleton) {
   }
   legend.push(`<span><i style="background:var(--bad);height:2px;vertical-align:3px"></i>your tuner's limit</span>`);
   $('swrLegend').innerHTML = legend.join('');
+}
+
+// ================= Radiation pattern =================
+// Gain is referenced to the power going into the top of the feedline (antenna, ground loss, the line's outside and
+// the choke included). "At the radio" also takes off the feedline, balun, coax and tuner losses at the band centre.
+let PAT_BAND = null; const patCache = new Map();
+function gainDbi(sol, cur, Pin, th, ph, ground, f) {
+  const E = farField(sol, cur, th, ph, ground, f), U = (E[0] ** 2 + E[1] ** 2 + E[2] ** 2 + E[3] ** 2) / (2 * ETA);
+  return 10 * Math.log10(Math.max(4 * Math.PI * U / Pin, 1e-30));
+}
+function bandPattern(band) {
+  const f = band.fc, key = f + '|' + geoKey(S.geo, S.ground) + '|' + feedKey(FEED);
+  if (patCache.has(key)) return patCache.get(key);
+  const { sys, sol } = solveSystem(f, S.geo, S.ground, FEED);
+  const V = sys.split ? [[0.5, 0], [0.5, 0]] : [[1, 0]], cur = sol.solveCurrents(V);
+  const Pin = 0.5 * V.reduce((a, v, i) => a + v[0] * cur.portI[i][0] + v[1] * cur.portI[i][1], 0);
+  const gnd = S.ground, D = Math.PI / 180, free = gnd.type === 'free';
+  const g = (el, az) => gainDbi(sol, cur, Pin, (90 - el) * D, az * D, gnd, f);
+  // peak search: elevation 1..89 (or -89..89 in free space), azimuth every 5 degrees, then refine
+  let best = { g: -999, el: 0, az: 0 };
+  for (let el = free ? -88 : 2; el <= 88; el += 4) for (let az = 0; az < 360; az += 10) { const v = g(el, az); if (v > best.g) best = { g: v, el, az }; }
+  for (let el = best.el - 4; el <= best.el + 4; el += 1) for (let az = best.az - 10; az <= best.az + 10; az += 2) { if (!free && el < 1) continue; const v = g(el, az); if (v > best.g) best = { g: v, el, az }; }
+  const elev = az => { const a = []; for (let el = 0; el <= 180; el += 2) { const e = el <= 90 ? el : 180 - el, z = el <= 90 ? az : az + 180; a.push([el, free || e > 0 ? g(e, z) : -99]); } return a; };
+  const azim = []; for (let az = 0; az <= 360; az += 4) azim.push([az, g(best.el, az)]);
+  const low = Math.max(...[0, 90, 180, 270].map(az => g(10, az)));
+  const r = { f, best, cutX: elev(0), cutY: elev(90), azim, low, cmShare: cmShare(sys, sol, cur) };
+  patCache.set(key, r); if (patCache.size > 400) patCache.clear();
+  return r;
+}
+// Rough share of the radiation coming from the feedline's outside: current-length moment of line wires vs all wires.
+function cmShare(sys, sol, cur) {
+  if (!sys.split) return 0;
+  const { A, Ls } = sol.segs; let ant = 0, line = 0;
+  // segments are created in wire order: the first three wires are the antenna
+  let antLen = 0; sys.wires.slice(0, 3).forEach(w => { for (let i = 0; i + 1 < w.pts.length; i++) antLen += Math.hypot(...[0, 1, 2].map(j => w.pts[i + 1][j] - w.pts[i][j])); });
+  let acc = 0;
+  for (let s = 0; s < A.length; s++) {
+    const [ar, ai, br, bi] = cur.Iseg[s], m = Ls[s] * (Math.hypot(ar, ai) + Math.hypot(br, bi)) / 2;
+    if (acc < antLen - 1e-6) ant += m; else line += m;
+    acc += Ls[s];
+  }
+  return line / (ant + line);
+}
+function polarSvg(series, opts) {
+  // series: [{pts: [[angleDeg, dBi]], color, dash, w}], opts: {half, max, labels: [[angleDeg, text]], aria}
+  const W = 320, H = opts.half ? 190 : 320, cx = W / 2, cy = opts.half ? 160 : 160, R = opts.half ? 134 : 124, span = 30;
+  const rad = v => Math.max(0, (v - (opts.max - span)) / span) * R;
+  const ang = a => opts.half ? Math.PI - a * Math.PI / 180 : (90 - a) * Math.PI / 180;
+  const xy = (a, r) => [cx + r * Math.cos(ang(a)), cy - r * Math.sin(ang(a))];
+  const txt = (x, y, t, anchor = 'middle') => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10" fill="var(--muted)" style="paint-order:stroke;stroke:var(--panel);stroke-width:3px">${t}</text>`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.aria)}" style="width:100%;max-width:340px;height:auto">`;
+  [0, 10, 20, 30].forEach(d => { const r = rad(opts.max - d); s += opts.half ? `<path d="M${cx - r} ${cy} A${r} ${r} 0 0 1 ${cx + r} ${cy}" fill="none" stroke="var(--line)"/>` : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--line)"/>`; });
+  (opts.half ? [0, 30, 60, 90, 120, 150, 180] : [0, 45, 90, 135, 180, 225, 270, 315]).forEach(a => { const [x, y] = xy(a, R); s += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)"/>`; });
+  (opts.labels || []).forEach(([a, t]) => {
+    if (!opts.half && (a === 90 || a === 270)) { s += txt(cx + (a === 90 ? R - 3 : 3 - R), cy - 6, t, a === 90 ? 'end' : 'start'); return; }
+    const [x, y] = xy(a, R + 8), anchor = Math.abs(x - cx) < 4 ? 'middle' : x > cx ? 'start' : 'end';
+    s += txt(x, y + (opts.half && (a === 0 || a === 180) ? 14 : y < cy - 4 ? 0 : 10), t, anchor);
+  });
+  series.forEach(se => {
+    const d = se.pts.map(([a, v], i) => { const [x, y] = xy(a, rad(v)); return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; }).join('');
+    s += `<path d="${d}${opts.half ? '' : 'Z'}" fill="none" stroke="${se.color}" stroke-width="${se.w || 2}" ${se.dash ? `stroke-dasharray="${se.dash}"` : ''} stroke-linejoin="round"/>`;
+  });
+  // ring values along the lower right
+  [0, 10, 20].forEach(d => { const r = rad(opts.max - d); const [x, y] = opts.half ? [cx + r, cy + 12] : xy(135, r); s += txt(x, y + (opts.half ? 0 : 10), d ? `−${d}` : `${opts.max.toFixed(0)} dBi`, opts.half ? 'middle' : 'start'); });
+  return s + '</svg>';
+}
+function renderPattern() {
+  const card = $('patCard'); if (!S.bands.length) { card.hidden = true; return; }
+  card.hidden = false;
+  if (!PAT_BAND || !S.bands.some(b => b.n === PAT_BAND)) PAT_BAND = (S.bands.find(b => b.prio) || S.bands[0]).n;
+  $('patBands').innerHTML = S.bands.map(b => `<button type="button" data-pb="${b.n}" aria-pressed="${b.n === PAT_BAND}">${b.prio ? '★' : ''}${b.n} m</button>`).join('');
+  $('patBands').querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => { PAT_BAND = btn.dataset.pb; renderPattern(); }));
+  const i = S.bands.findIndex(b => b.n === PAT_BAND), band = S.bands[i], P = bandPattern(band), mx = Math.ceil(P.best.g);
+  const c = chain(antZ(band.fc, S.geo, S.ground), band.fc, S, S.flen, S.ratio), feedLoss = c.loss + tunerLossDb(c.zt, band.fc);
+  const elLabels = [[30, '30°'], [60, '60°'], [90, '90°'], [120, '60°'], [150, '30°']];
+  $('patEl').innerHTML = polarSvg([{ pts: P.cutX, color: 'var(--accent)', w: 2.4 }, { pts: P.cutY, color: 'var(--copper)', dash: '5 4' }], { half: S.ground.type !== 'free', max: mx, labels: elLabels, aria: `Elevation pattern on ${band.n} m` });
+  const azLabels = S.mode === 'ocf' ? [[0, 'broadside'], [90, 'long leg'], [270, 'short leg']] : [[0, 'broadside'], [90, 'wire end'], [270, 'wire end']];
+  $('patAz').innerHTML = polarSvg([{ pts: P.azim, color: 'var(--accent)', w: 2.4 }], { half: false, max: mx, labels: azLabels, aria: `Azimuth pattern on ${band.n} m at ${P.best.el}° elevation` });
+  $('patAzLbl').textContent = `Azimuth at ${P.best.el}° elevation, the peak`;
+  $('patStats').innerHTML = [
+    ['Peak gain', `${P.best.g.toFixed(1)} dBi at ${P.best.el}°`],
+    ['At 10° elevation', `${P.low.toFixed(1)} dBi`],
+    ['Feed system loss', fdb(feedLoss)],
+    ['Peak, at the radio', `${(P.best.g - feedLoss).toFixed(1)} dBi`],
+    ...(FEED.cm !== 'off' ? [['Current on the line', `${Math.round(P.cmShare * 100)}% of all`]] : []),
+  ].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  $('patNote').textContent = FEED.cm === 'off' ? 'The feedline is treated as perfectly balanced, so it adds nothing to the pattern. Turn on "Line’s outside" under Feed system to include its radiation.' : 'Includes radiation from the outside of the feedline and the coax, which fills in nulls and adds vertical polarization.';
+  // all-band summary
+  $('patTable').innerHTML = S.bands.map((b, j) => {
+    const Q = bandPattern(b), cc = chain(antZ(b.fc, S.geo, S.ground), b.fc, S, S.flen, S.ratio), fl = cc.loss + tunerLossDb(cc.zt, b.fc), ok = EV[S.ratio][j].worst <= S.tmax;
+    return `<tr><td>${b.prio ? '★' : ''}${b.n} m</td><td>${Q.best.g.toFixed(1)}</td><td>${Q.best.el}°</td><td>${Q.low.toFixed(1)}</td><td>${fdb(fl)}</td><td>${ok ? (Q.best.g - fl).toFixed(1) : '<span class="hint">won’t tune</span>'}</td></tr>`;
+  }).join('');
 }
 
 // ================= Measured sweep (.s1p / CSV) =================
@@ -1386,7 +1828,7 @@ $('fRange').addEventListener('change', () => { $('fRangeFields').hidden = false;
 $('find').addEventListener('click', () => {
   computeAll();
   if (!S.bands.length) return;
-  const s = S, cands = buildCandidates(s), exact = isSimple(s.geo);
+  const s = S, cands = buildCandidates(s), exact = isSimple(s.geo) && FEED.cm === 'off';
   let flens;
   if ($('fRange').checked) {
     const lo = Math.max(1, getLen('sFmin') || 20), hi = Math.max(lo + 1, getLen('sFmax') || 100), st = niceStep(hi - lo, 160, [0.5, 1, 2]);
@@ -1473,7 +1915,8 @@ function applyPreset(id) {
   $('tailAngA').value = String(p.tailAngA || 0); $('tailAngB').value = String(p.tailAngB || 0);
   $('tailBox').open = !!(p.tailA || p.tailB);
   const ft = p.ftype || 'win450'; $('ftype').value = ft; $('fvf').value = lineById(ft).vf;
-  setLen('flen', p.flen); setRatio(p.ratio); $('bloc').value = p.bloc || 'shack'; $('bloss').value = p.bloss || 'typical';
+  setLen('flen', p.flen); setRatio(p.ratio);
+  $('cm').value = p.cm || 'choke'; setLen('fdrop', p.fdrop ?? Math.max(0, p.ht - 1)); $('bloc').value = p.bloc || 'shack'; $('bloss').value = p.bloss || 'typical';
   setLen('clen', p.clen || 0); if (p.clen) $('ctype').value = 'rg213';
   BANDS.forEach(b => { $('on' + b.n).checked = p.bands.includes(b.n); $('pr' + b.n).checked = p.prio.includes(b.n); });
   $('presetNote').textContent = p.note || '';
@@ -1481,8 +1924,8 @@ function applyPreset(id) {
   schedule(true);
 }
 function markCustom() { $('preset').value = 'custom'; $('presetNote').textContent = ''; }
-const FIELDS = ['tlen', 'legA', 'legB', 'ht', 'droop', 'wire', 'ground', 'tailA', 'tailAngA', 'tailB', 'tailAngB', 'ftype', 'cz0', 'closs', 'flen', 'fvf', 'bloc', 'bloss', 'ctype', 'clen', 'tuner', 'pwr', 'sTmin', 'sTmax', 'sAmax', 'sBmax', 'sFmin', 'sFmax', 'preset'];
-const KEY = 'doubletPlanner.v6';
+const FIELDS = ['cm', 'fdrop', 'tlen', 'legA', 'legB', 'ht', 'droop', 'wire', 'ground', 'tailA', 'tailAngA', 'tailB', 'tailAngB', 'ftype', 'cz0', 'closs', 'flen', 'fvf', 'bloc', 'bloss', 'ctype', 'clen', 'tuner', 'pwr', 'sTmin', 'sTmax', 'sAmax', 'sBmax', 'sFmin', 'sFmax', 'preset'];
+const KEY = 'doubletPlanner.v7';
 function save() {
   try {
     const o = { unit: UNIT, mode: MODE, ratio: RATIO, f: {}, on: BANDS.filter(b => $('on' + b.n).checked).map(b => b.n), pr: BANDS.filter(b => $('pr' + b.n).checked).map(b => b.n) };

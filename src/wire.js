@@ -126,4 +126,4 @@ function wireZ(f, pts, radii, feedVertex, ground) {
   const Ir = x[0][feedNode], Ii = x[1][feedNode], den = Ir * Ir + Ii * Ii;
   return [Ir / den, -Ii / den];
 }
-if (typeof module !== 'undefined') module.exports = { wireZ };
+if (typeof module !== 'undefined') module.exports = { wireZ, MU0, G4X, G4W };

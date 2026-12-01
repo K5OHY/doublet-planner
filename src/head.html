@@ -146,4 +146,8 @@ details.sub-d[open] > summary { margin-bottom: 8px }
 .res .tag { display: inline-block; font: 600 11px var(--body); padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); margin-left: 6px; vertical-align: 1px }
 p.hint { margin: 0 }
 .diagram svg text { paint-order: stroke; stroke: var(--sky); stroke-width: 3px; stroke-linejoin: round }
+.patgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; align-items: start }
+.patgrid figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px }
+.patgrid figcaption { font-size: 12.5px; color: var(--muted) }
+.patstats { grid-template-columns: 1fr !important }
 </style>

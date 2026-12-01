@@ -84,6 +84,12 @@
       <label class="field"><span>Balun losses</span><select id="bloss"><option value="ideal">None (ideal)</option><option value="low">Low (big current balun)</option><option value="typical" selected>Typical ferrite balun</option><option value="lossy">High (small or voltage type)</option></select></label>
     </div>
     <div class="row2">
+      <label class="field"><span>Line’s outside</span>
+        <select id="cm"><option value="off">Not modelled (ideal line)</option><option value="choke" selected>Current balun / choke</option><option value="perfect">Perfect choke</option><option value="none">No choke (voltage balun)</option></select></label>
+      <label class="field"><span>Line drops straight down, <span class="u">ft</span></span><input id="fdrop" data-len type="number" min="0" step="1" value="27"></label>
+    </div>
+    <p class="hint">Off-center feeds, short lines and bent lines push current onto the outside of the feedline. With this on, the line is modelled as a wire too: straight down for the drop, then level to the balun, then the coax to the radio. A current balun is taken as about 1 kΩ of common-mode choking.</p>
+    <div class="row2">
       <label class="field"><span>Coax to tuner</span>
         <select id="ctype"><option value="rg8x">RG-8X</option><option value="rg58">RG-58</option><option value="rg213" selected>RG-213</option><option value="lmr400">LMR-400</option></select></label>
       <label class="field"><span>Coax length, <span class="u">ft</span></span><input id="clen" data-len type="number" min="0" step="1" value="0"></label>
@@ -157,6 +163,22 @@
     <div class="legend" id="swrLegend"></div>
   </div>
 
+  <div class="card" id="patCard">
+    <h2>Radiation pattern</h2>
+    <p class="sub">Gain over your ground at the centre of each band. Elevation: solid is broadside to the wire, dashed is off the wire ends. Rings are every 10 dB down from the peak.</p>
+    <div class="seg" role="group" aria-label="Pattern band" id="patBands" style="flex-wrap:wrap"></div>
+    <div class="patgrid">
+      <figure><figcaption>Elevation</figcaption><div id="patEl"></div></figure>
+      <figure><figcaption id="patAzLbl">Azimuth</figcaption><div id="patAz"></div></figure>
+      <div class="cut patstats" id="patStats"></div>
+    </div>
+    <p class="hint" id="patNote"></p>
+    <div class="scroll"><table>
+      <thead><tr><th>Band</th><th>Peak, dBi</th><th>Takeoff</th><th>At 10°, dBi</th><th>Feed loss</th><th>Peak at the radio, dBi</th></tr></thead>
+      <tbody id="patTable"></tbody>
+    </table></div>
+  </div>
+
   <div class="card">
     <h2>Cut list and export</h2>
     <div class="cut" id="cutList"></div>
@@ -179,11 +201,12 @@
       <summary>How it works and how accurate it is</summary>
       <div class="notes">
         <p><b>Antenna.</b> The element is solved with a thin-wire method-of-moments model (mixed-potential integral equation, triangle current basis, about 22 segments per wavelength). It handles bends, so inverted-V legs, sloped and hanging end wires, and tapered whips are modeled as they are built. Telescoping whips taper from 10 mm to 3 mm diameter. Ground is an image scaled by the soil's reflection coefficient, which is good above about 0.1 λ.</p>
-        <p><b>Checked against NEC-2.</b> Across inverted-V doublets (44 and 88 ft) and tapered whip dipoles with hanging end wires, feed point impedance lands within about 4% of NEC-2 (median), and within 10% on all but a few very-high-impedance points. Flat wires agree within 1–2%.</p>
+        <p><b>How accurate.</b> The antenna solver agrees within 2% with an independent exact-kernel solver on uniform, tapered and stepped wires, and within about 1% with converged NEC-2 on uniform wires. NEC-2 itself is not reliable on tapered or stepped elements such as telescoping whips. Over ground it uses an image scaled by the Fresnel coefficient, which is within a few % of NEC’s Sommerfeld ground for wires above about 10 ft. It reads 15–20% low in resistance for wires that run down near the ground. Patterns agree with NEC-2 within 0.35 dB.</p>
         <p><b>Feedline.</b> Ladder line and coax are lossy transmission lines with the extra loss from standing waves included. Window line's velocity factor and loss change when wet, so pick lengths from the middle of a good stretch on the map.</p>
-        <p><b>Balun losses.</b> A real balun's ferrite core loses power, most when the impedance it sees is extreme. That loss also lowers the SWR the tuner sees, which is why some bands tune in practice even though little power reaches the antenna. The loss settings are estimates: "Typical" and "High" reproduce what a NanoVNA measured on a whip dipole with an LDG-style 4:1. Pick "None" to see the antenna and feedline alone.</p>
+        <p><b>Balun losses.</b> A real balun’s ferrite core loses power, most when the impedance it sees is extreme. That loss also lowers the SWR the tuner sees. The loss settings are rough estimates, not measurements: “High” can mean more than 90% of the power heating the balun on a short antenna’s low bands, which a balun at 100 W would not survive for long. Pick “None” to see the antenna and line alone, and load a NanoVNA sweep to see which setting matches your station.</p>
         <p><b>Tuners.</b> A band counts as matchable when the SWR at the tuner stays within the tuner's rating across the whole band. Tuner loss is estimated for a good L-network.</p>
-        <p><b>Not modeled.</b> Common-mode current on the feedline, nearby objects, the mast, and wire sag. Check with an analyzer at the shack end before cutting the final lengths.</p>
+        <p><b>The feedline’s outside.</b> With “Line’s outside” on, the feedline is a wire in the model: straight down for the drop, then level to the balun, then the coax to the radio. Differential current runs in the line as a transmission line, and common-mode current runs on its outside. This matters most for off-center feeds and short lines, where it can change the SWR at the tuner several times over and fill in pattern nulls. Checked against NEC-2 with the ladder line modelled as two real wires: SWR at the tuner within about 20%, about as close as NEC agrees with itself at two segment sizes. The jumper helper and the feedline map keep the antenna side fixed while the line length changes, so lengths far from yours are approximate.</p>
+        <p><b>Not modeled.</b> Nearby objects, the mast, wire sag, and loss in the whip metal and its joints. The current balun’s choking is taken as 1 kΩ; real ones vary with band. The SWR range on each band tile shows the effect of a ±3% velocity factor error, typical of wet or different line. Check with an analyzer at the shack end before cutting the final lengths.</p>
       </div>
     </details>
   </div>
