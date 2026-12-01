@@ -1010,7 +1010,7 @@ const B80 = ['80', '60', '40', '30', '20', '17', '15', '12', '10'], B40 = ['40',
 const P4 = ['40', '20', '15', '10'];
 // matched loss dB/100 ft = k1*sqrt(fMHz) + k2*fMHz
 const LINES = [
-  { id: 'win450', name: '450 Ω window line', z0: 450, vf: 0.91, k1: 0.045, k2: 0.0012 },
+  { id: 'win450', name: '450 Ω window line', z0: 390, vf: 0.91, k1: 0.045, k2: 0.0012 },   // measured Z0 359-405 Ω and 0.33-0.41 dB/100 ft at 50 MHz dry (N7WS, Wireman 551-554)
   { id: 'win300', name: '300 Ω window line', z0: 300, vf: 0.88, k1: 0.07, k2: 0.001 },
   { id: 'tv300', name: '300 Ω flat twinlead', z0: 300, vf: 0.80, k1: 0.10, k2: 0.002 },
   { id: 'ow600', name: '600 Ω open-wire line', z0: 600, vf: 0.97, k1: 0.02, k2: 0.0005 },
@@ -1051,7 +1051,7 @@ const PRESETS = [
     { id: 'ocf67', name: 'OCF / Windom 67 ft (4:1 at feed)', a: 22, b: 45, ht: 30, ftype: 'rg8x', flen: 50, ratio: 4, bloc: 'feed', bands: B40, prio: P4, note: 'Half-size Windom for 40–10 m.' },
   ] },
   { group: 'Portable whips', items: [
-    { id: 'whip', name: 'OCF whip dipole, 12 + 20 ft', a: 12, b: 17, tailB: 3, tailAngB: 90, whip: true, ht: 28, ground: '13,0.002', flen: 32.8, ratio: 4, cm: 'choke', fdrop: 27, bands: B40, prio: P4, aMax: 17, bMax: 17, note: 'Two 17 ft whips: one collapsed to 12 ft, the other full with 3 ft of wire hanging from the tip. 10 m of 450 Ω line drops 27 ft straight down, then runs level to a 4:1 current balun. Balun loss is a typical estimate until it is measured.' },
+    { id: 'whip', name: 'OCF whip dipole, 12 + 20 ft', a: 12, b: 17, tailB: 3, tailAngB: 90, whip: true, ht: 28, ground: '13,0.002', flen: 32.8, ratio: 4, bloss: 'low', cm: 'choke', fdrop: 27, bands: B40, prio: P4, aMax: 17, bMax: 17, note: 'Two 17 ft whips: one collapsed to 12 ft, the other full with 3 ft of wire hanging from the tip. 10 m of 450 Ω line drops 27 ft straight down, then runs level to a 4:1 current balun (Low loss setting). Balun loss is an estimate until it is measured.' },
     { id: 'whip40', name: 'Whip dipole + 40 ft wire for 40 m', a: 17, b: 17, tailA: 3, tailAngA: 90, tailB: 40, tailAngB: 45, whip: true, ht: 28, ground: '13,0.002', flen: 32.8, ratio: 4, bands: ['40', '30', '20'], prio: ['40'], aMax: 17, bMax: 17, note: 'Both 17 ft whips full, 3 ft hanging on one side, a 40 ft wire sloped to a stake on the other.' },
     { id: 'whip34', name: 'Center-fed whip dipole, 2 × 17 ft', t: 34, whip: true, ht: 25, ground: '13,0.002', flen: 32.8, ratio: 4, bands: B20, prio: ['20', '15', '10'], note: 'Two 17 ft whips fully extended, center-fed with ladder line.' },
   ] },

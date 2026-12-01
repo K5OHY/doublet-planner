@@ -32,6 +32,7 @@ No dependencies; the page loads only Google Fonts.
 - **Ground:** a Fresnel-scaled image. It's within a few % of NEC-2 Sommerfeld ground for wires above about 10 ft, and reads 15–20 % low in R for wires that come down near the ground.
 - **Patterns:** within 0.35 dB of NEC-2. Radiated power equals input power to 0.1 % in free space.
 - **Feedline outside (common mode):** the line is a wire (common mode) plus a transmission line (differential). Compared with NEC-2 modelling 450 Ω line as two real wires, SWR at the tuner is within about 20 % on 40–10 m, while the old ideal-line method was off by up to 5×. NEC moves 10–20 % between segment sizes on the same case.
+- **Window line:** modelled at Z0 390 Ω and 0.045√f + 0.0012f dB/100 ft, which matches N7WS's measurements of Wireman 551–554 (359–405 Ω, 0.33–0.41 dB/100 ft dry at 50 MHz, 5–6 dB/100 ft wet).
 - **VF sensitivity:** the band tiles show the SWR for a ±3 % velocity-factor error.
 
 To rerun the references: `pip install PyNEC numpy scipy`, then `python3 validation/exact_cases.py`, `rp_nec.py` and `feedline_nec.py`.
