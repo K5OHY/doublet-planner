@@ -302,8 +302,9 @@ p.hint { margin: 0 }
 
   <div class="card">
     <h2>Feedline length map</h2>
-    <p class="sub">Current antenna and balun: each row is a band, each column a feedline length, colored by what your tuner can do. The top bar is blue where every band works and green where every ★ band works. Tap a column to use that length.</p>
+    <p class="sub">Current antenna and balun: each row is a band, each column a feedline length, colored by what your tuner can do. The top bar is blue where every band works and green where every ★ band works. Tap a column to use that length. With the line's outside modelled, each length is solved as its own antenna, so the map fills in over a few seconds.</p>
     <div class="mapbox" id="mapbox"><canvas id="map" height="280" aria-label="Feedline length versus band map"></canvas><div class="tip" id="tip" hidden></div></div>
+    <p class="hint" id="mapNote" hidden></p>
     <div class="legend"><span><i style="background:var(--ok)"></i>3:1 or better</span><span><i style="background:var(--mid)"></i>within your tuner</span><span><i style="background:var(--warn)"></i>needs a manual tuner (32:1)</span><span><i style="background:var(--bad)"></i>beyond 32:1</span><span><i style="background:var(--ink);width:3px"></i>your length</span></div>
   </div>
 
@@ -1309,7 +1310,7 @@ function computeAll() {
   $('htLbl').firstChild.textContent = g.droop ? 'Apex height, ' : 'Feed point height, ';
   $('customLine').hidden = $('ftype').value !== 'custom';
   $('tailSum').textContent = (g.tailA || g.tailB) ? `${g.tailA ? fmtL(g.tailA) : '–'} / ${g.tailB ? fmtL(g.tailB) : '–'}` : 'none';
-  renderWarnings(); renderDiagram(); renderVerdict(); renderBoard(); renderJumpers(); renderMap(); renderCut(); renderTable(); renderPattern(); save();
+  renderWarnings(); renderDiagram(); renderVerdict(); renderBoard(); renderJumpers(); renderMap(); startMapJob(); renderCut(); renderTable(); renderPattern(); save();
   renderSWR(true); startSweep();
   $('busy').hidden = true;
 }
@@ -1494,12 +1495,61 @@ function setupCanvas(cv, h) {
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return [ctx, w, h];
 }
 const PADL = 66, PADR = 10, PADT = 26;
+// With the line's outside modelled, the antenna impedance itself changes with the line length (the outside is
+// part of the antenna). The map then solves the whole system at sample lengths, coarse to fine, in the
+// background, and interpolates the top-of-line impedance between samples. The current length uses ZS exactly.
+let mapJob = 0; const mapZCache = new Map();
+const mapBase = () => geoKey(S.geo, S.ground) + '|' + feedKey({ ...FEED, flen: 0 }) + '|' + S.bands.map(b => b.n + ':' + b.freqs.join(',')).join(';');
+function mapSamples() {
+  const [a, b] = mapRange(), st = Math.max(1, Math.ceil((b - a) / 80)), xs = [];
+  for (let L = a; L <= b + 1e-9; L += st) xs.push(L);
+  if (xs[xs.length - 1] < b) xs.push(b);
+  return xs;
+}
+function mapZFn() {
+  if (FEED.cm === 'off') return i => ZS[i];
+  const base = mapBase(), known = mapSamples().filter(L => mapZCache.has(base + '|' + L)).map(L => [L, mapZCache.get(base + '|' + L)]);
+  known.push([S.flen, ZS]); known.sort((p, q) => p[0] - q[0]);
+  return (i, L) => {
+    let k = 0; while (k + 1 < known.length && known[k + 1][0] <= L) k++;
+    const [L0, z0] = known[k], nx = known[k + 1];
+    if (!nx || L <= L0) return (L < L0 ? known[0][1] : z0)[i];
+    const t = (L - L0) / (nx[0] - L0), z1 = nx[1];
+    return z0[i].map((z, m) => [z[0] + (z1[i][m][0] - z[0]) * t, z[1] + (z1[i][m][1] - z[1]) * t]);
+  };
+}
+function startMapJob() {
+  const job = ++mapJob, note = $('mapNote');
+  if (FEED.cm === 'off') { note.hidden = true; return; }
+  const base = mapBase(), xs = mapSamples();
+  const order = [...xs.filter((_, k) => k % 4 === 0), ...xs.filter((_, k) => k % 4 === 2), ...xs.filter((_, k) => k % 2 === 1)];
+  const todo = order.filter(L => !mapZCache.has(base + '|' + L));
+  if (!todo.length) { note.hidden = true; return; }
+  if (mapZCache.size > 3000) mapZCache.clear();
+  const F0 = { ...FEED }, geo = S.geo, ground = S.ground, bands = S.bands;
+  let n = 0, last = performance.now();
+  const tick = () => {
+    if (job !== mapJob) return;
+    const t0 = performance.now();
+    while (n < todo.length && performance.now() - t0 < 30) {
+      const L = todo[n++], F = { ...F0, flen: L };
+      mapZCache.set(base + '|' + L, bands.map(b => b.freqs.map(f => { const { sys, sol } = solveSystem(f, geo, ground, F); return systemZ(sol, sys.split); })));
+    }
+    const done = n >= todo.length;
+    note.hidden = done; note.textContent = `Working out how the line's outside changes each length… ${Math.round(n / todo.length * 100)}%`;
+    if (done || performance.now() - last > 700) { last = performance.now(); renderMap(); }
+    if (!done) setTimeout(tick, 0);
+  };
+  note.hidden = false; note.textContent = "Working out how the line's outside changes each length…";
+  setTimeout(tick, 30);
+}
 function mapRange() { const hi = Math.max(60, Math.ceil(S.flen * 1.8 / 10) * 10); return [3, hi]; }
 function renderMap() {
   readColors();
   const [a, b] = mapRange(), step = Math.max(0.25, (b - a) / 400);
   const lens = []; for (let L = a; L <= b + 1e-9; L += step) lens.push(+L.toFixed(3));
-  const grid = S.bands.map((band, i) => lens.map(L => evalBand(band, ZS[i], S, L, S.ratio, false).worst));
+  const zAt = mapZFn();
+  const grid = S.bands.map((band, i) => lens.map(L => evalBand(band, zAt(i, L), S, L, S.ratio, false).worst));
   mapData = { lens, grid, a, b };
   const cv = $('map'), rows = S.bands.length + 1, rowH = 22, H = PADT + rows * rowH + 6 + 30;
   const [ctx, W] = setupCanvas(cv, H);
