@@ -1300,7 +1300,12 @@ function computeAll() {
   EV = {};
   for (const r of RATIOS) EV[r] = S.bands.map((b, i) => evalBand(b, ZS[i], S, S.flen, r));
   const g = S.geo;
-  $('legHint').textContent = S.mode === 'center' ? `${fmtL(g.a, UNIT === 'ft' ? 1 : 2)} per leg` : `${fmtL(g.a + g.b, UNIT === 'ft' ? 1 : 2)} of element · feed ${Math.round(g.a / (g.a + g.b) * 100)}% from one end`;
+  { const d = UNIT === 'ft' ? 1 : 2, tA = g.tailA || 0, tB = g.tailB || 0, sA = g.a + tA, sB = g.b + tB;
+    const side = (x, t) => t ? `${fmtL(x, d)} + ${fmtL(t, d)} end wire = ${fmtL(x + t, d)}` : fmtL(x, d);
+    $('legHint').textContent = S.mode === 'center'
+      ? `${fmtL(g.a, d)} per leg${tA || tB ? ` · with end wires: ${fmtL(sA, d)} / ${fmtL(sB, d)}` : ''}`
+      : (tA || tB) ? `Short side ${side(g.a, tA)} · long side ${side(g.b, tB)} · ${fmtL(sA + sB, d)} in all`
+      : `${fmtL(g.a + g.b, d)} of element · feed ${Math.round(g.a / (g.a + g.b) * 100)}% from one end`; }
   $('htLbl').firstChild.textContent = g.droop ? 'Apex height, ' : 'Feed point height, ';
   $('customLine').hidden = $('ftype').value !== 'custom';
   $('tailSum').textContent = (g.tailA || g.tailB) ? `${g.tailA ? fmtL(g.tailA) : '–'} / ${g.tailB ? fmtL(g.tailB) : '–'}` : 'none';
@@ -1944,6 +1949,7 @@ function restore() {
     BANDS.forEach(b => { $('on' + b.n).checked = o.on.includes(b.n); $('pr' + b.n).checked = o.pr.includes(b.n); });
     setMode(o.mode || 'center'); setRatio(o.ratio || 4);
     const p = PRESET_BY_ID[$('preset').value]; $('presetNote').textContent = p ? p.note : '';
+    if ((+$('tailA').value || 0) > 0 || (+$('tailB').value || 0) > 0) $('tailBox').open = true;
     return true;
   } catch (e) { return false; }
 }
@@ -1967,5 +1973,8 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', red
 new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 readColors();
 if (restore()) schedule(true); else { $('preset').value = 'whip'; applyPreset('whip'); }
+// Some viewers (file previews, private windows) throw away saved settings on every open. Say so, so a reset is not a surprise.
+try { const t = KEY + '.probe'; localStorage.setItem(t, '1'); localStorage.removeItem(t); }
+catch (e) { $('presetNote').textContent = 'This viewer does not keep settings, so the planner starts from this preset each time it opens. Open the file in a normal browser tab to keep your changes. ' + $('presetNote').textContent; }
 if (document.fonts) document.fonts.ready.then(redraw);
 </script>
