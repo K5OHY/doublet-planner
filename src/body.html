@@ -1,0 +1,192 @@
+<div class="wrap">
+<div class="top">
+  <div>
+    <h1>Doublet Feedline Planner</h1>
+    <p>Plan a doublet, dipole, inverted-V, off-center or whip antenna. See which bands your tuner can match and how much power is lost along the way, compare baluns, and find the lengths that cover the most bands.</p>
+  </div>
+  <div class="seg" role="group" aria-label="Units"><button type="button" id="uft" aria-pressed="true">feet</button><button type="button" id="um" aria-pressed="false">meters</button></div>
+</div>
+
+<div class="card hero">
+  <div class="diagram" id="diagram"></div>
+  <div class="verdict">
+    <div class="stat"><div class="big" id="vBig">–</div><span id="vBigLbl">priority bands your tuner can match</span></div>
+    <div class="stat"><b id="vAll">–</b><span>all selected bands</span></div>
+    <div class="stat"><b id="vLoss">–</b><span>average loss, tunable bands</span></div>
+    <p class="vtext" id="vText"></p>
+  </div>
+  <div class="warnbar" id="warnbar" hidden></div>
+  <div class="compare" id="compare" role="group" aria-label="Balun comparison"></div>
+</div>
+
+<div class="grid">
+<aside class="rack" aria-label="Antenna and station settings">
+  <section>
+    <label class="field"><span class="label">Start from</span>
+      <select id="preset"></select></label>
+    <p class="hint" id="presetNote"></p>
+  </section>
+  <section>
+    <div class="label">Antenna</div>
+    <div class="seg full" role="group" aria-label="Feed point"><button type="button" id="mCenter" aria-pressed="true">Center-fed</button><button type="button" id="mOcf" aria-pressed="false">Off-center</button></div>
+    <div id="centerFields">
+      <label class="field"><span>Total length, <span class="u">ft</span></span><input id="tlen" data-len type="number" min="3" step="0.5" value="88"></label>
+    </div>
+    <div id="ocfFields" class="row2" hidden>
+      <label class="field"><span>Short leg, <span class="u">ft</span></span><input id="legA" data-len type="number" min="1" step="0.5" value="12"></label>
+      <label class="field"><span>Long leg, <span class="u">ft</span></span><input id="legB" data-len type="number" min="1" step="0.5" value="20"></label>
+    </div>
+    <div class="hint" id="legHint"></div>
+    <div class="row2">
+      <label class="field"><span id="htLbl">Feed point height, <span class="u">ft</span></span><input id="ht" data-len type="number" min="2" step="1" value="40"></label>
+      <label class="field"><span>Leg droop</span>
+        <select id="droop"><option value="0">Flat</option><option value="15">Inverted-V, 15°</option><option value="30">Inverted-V, 30°</option><option value="40">Inverted-V, 40°</option><option value="50">Inverted-V, 50°</option></select></label>
+    </div>
+    <div class="row2">
+      <label class="field"><span>Element</span>
+        <select id="wire"><option value="2.053">AWG 12 wire</option><option value="1.628" selected>AWG 14 wire</option><option value="1.291">AWG 16 wire</option><option value="1.024">AWG 18 wire</option><option value="whip">Telescoping whips</option><option value="12.7">½ in tubing</option></select></label>
+      <label class="field"><span>Ground</span>
+        <select id="ground">
+          <option value="5,0.001">Very poor (dry sand)</option>
+          <option value="13,0.002">Poor (rocky, dry)</option>
+          <option value="13,0.005" selected>Average</option>
+          <option value="20,0.0303">Very good (wet)</option>
+          <option value="81,5">Salt water</option>
+          <option value="free">Free space</option>
+        </select></label>
+    </div>
+    <details class="sub-d" id="tailBox">
+      <summary>End wires <span class="hint" id="tailSum"></span></summary>
+      <p class="hint">Extra wire clipped to the end of each leg: straight out, sloped down to a stake, or hanging down.</p>
+      <div class="row2">
+        <label class="field"><span>Short side, <span class="u">ft</span></span><input id="tailA" data-len type="number" min="0" step="0.5" value="0"></label>
+        <label class="field"><span>Angle</span><select id="tailAngA"><option value="0">Straight out</option><option value="45">Sloped 45°</option><option value="90">Hanging down</option></select></label>
+        <label class="field"><span>Long side, <span class="u">ft</span></span><input id="tailB" data-len type="number" min="0" step="0.5" value="0"></label>
+        <label class="field"><span>Angle</span><select id="tailAngB"><option value="0">Straight out</option><option value="45">Sloped 45°</option><option value="90">Hanging down</option></select></label>
+      </div>
+    </details>
+  </section>
+  <section>
+    <div class="label">Feed system</div>
+    <label class="field"><span>Feedline</span><select id="ftype"></select></label>
+    <div class="row2" id="customLine" hidden>
+      <label class="field"><span>Impedance, Ω</span><input id="cz0" type="number" min="25" max="1000" step="5" value="500"></label>
+      <label class="field"><span>Loss, dB/100 ft at 10 MHz</span><input id="closs" type="number" min="0" max="5" step="0.01" value="0.10"></label>
+    </div>
+    <div class="row2">
+      <label class="field"><span>Length, <span class="u">ft</span></span><input id="flen" data-len type="number" min="0.5" step="0.5" value="50"></label>
+      <label class="field"><span>Velocity factor</span><input id="fvf" type="number" min="0.5" max="1" step="0.01" value="0.91"></label>
+    </div>
+    <div class="field"><span>Balun</span>
+      <div class="seg full" role="group" aria-label="Balun ratio"><button type="button" data-ratio="1">1:1</button><button type="button" data-ratio="4" aria-pressed="true">4:1</button><button type="button" data-ratio="6">6:1</button></div></div>
+    <div class="row2">
+      <label class="field"><span>Balun is at</span><select id="bloc"><option value="shack">Shack end of the line</option><option value="feed">Antenna feed point</option></select></label>
+      <label class="field"><span>Balun losses</span><select id="bloss"><option value="ideal">None (ideal)</option><option value="low">Low (big current balun)</option><option value="typical" selected>Typical ferrite balun</option><option value="lossy">High (small or voltage type)</option></select></label>
+    </div>
+    <div class="row2">
+      <label class="field"><span>Coax to tuner</span>
+        <select id="ctype"><option value="rg8x">RG-8X</option><option value="rg58">RG-58</option><option value="rg213" selected>RG-213</option><option value="lmr400">LMR-400</option></select></label>
+      <label class="field"><span>Coax length, <span class="u">ft</span></span><input id="clen" data-len type="number" min="0" step="1" value="0"></label>
+    </div>
+  </section>
+  <section>
+    <div class="label">Tuner</div>
+    <div class="row2">
+      <label class="field"><span>Your tuner</span>
+        <select id="tuner"><option value="3">Rig ATU (3:1)</option><option value="10" selected>Autotuner (10:1)</option><option value="16">Wide autotuner (16:1)</option><option value="32">Manual tuner (32:1)</option></select></label>
+      <label class="field"><span>Power, W</span><input id="pwr" type="number" min="1" max="1500" step="5" value="100"></label>
+    </div>
+  </section>
+  <section>
+    <div class="label">Bands</div>
+    <div class="chips" id="bandChips"></div>
+    <div class="field"><span>★ Priority bands, matched first</span><div class="chips" id="prioChips"></div></div>
+  </section>
+</aside>
+
+<main class="main">
+  <div class="card">
+    <div class="cardhead"><h2>Band board</h2><span class="busy" id="busy" hidden>calculating…</span></div>
+    <p class="sub">SWR the tuner sees, worst across each band, and which kind of tuner can match it. Loss is everything between the radio and the antenna: coax, balun, feedline and tuner.</p>
+    <div class="board" id="board"></div>
+  </div>
+
+  <div class="card" id="jumpCard">
+    <h2>Jumper helper</h2>
+    <p class="sub">A short piece of the same feedline added in series moves the impedance at the tuner. These are the jumpers that help most with your current setup.</p>
+    <div class="results" id="jumpers"></div>
+  </div>
+
+  <div class="card">
+    <h2>Design finder</h2>
+    <p class="sub">Searches element length, feedline length and balun ratio together, keeping your shape, element and end wires. Designs are ranked by ★ priority bands first, then all bands, then lowest SWR and loss.</p>
+    <div class="finder">
+      <div id="fCenter" class="row2">
+        <label class="field"><span>Total length from, <span class="u">ft</span></span><input id="sTmin" data-len type="number" min="5" step="1" value="40"></label>
+        <label class="field"><span>to, <span class="u">ft</span></span><input id="sTmax" data-len type="number" min="6" step="1" value="135"></label>
+      </div>
+      <div id="fOcf" class="row2" hidden>
+        <label class="field"><span>Short leg up to, <span class="u">ft</span></span><input id="sAmax" data-len type="number" min="2" step="1" value="17"></label>
+        <label class="field"><span>Long leg up to, <span class="u">ft</span></span><input id="sBmax" data-len type="number" min="2" step="1" value="17"></label>
+      </div>
+      <div class="field"><span>Feedline length</span>
+        <div class="radio"><label><input type="radio" name="fmode" id="fKeep" value="keep" checked> Keep mine</label><label><input type="radio" name="fmode" id="fRange" value="range"> Search a range</label></div></div>
+      <div id="fRangeFields" class="row2" hidden>
+        <label class="field"><span>Feedline from, <span class="u">ft</span></span><input id="sFmin" data-len type="number" min="1" step="1" value="20"></label>
+        <label class="field"><span>to, <span class="u">ft</span></span><input id="sFmax" data-len type="number" min="2" step="1" value="100"></label>
+      </div>
+      <label class="field check" id="ocfTryField"><input type="checkbox" id="tryOcf"> Also try off-center feed points</label>
+      <button type="button" id="find">Find the best designs</button>
+    </div>
+    <div class="progress" id="prog" hidden><div></div></div>
+    <div class="results" id="results"><p class="sub" style="margin:0">Set your limits and press Find. Tap a result to load it.</p></div>
+  </div>
+
+  <div class="card">
+    <h2>Feedline length map</h2>
+    <p class="sub">Current antenna and balun: each row is a band, each column a feedline length, colored by what your tuner can do. The top bar is blue where every band works and green where every ★ band works. Tap a column to use that length.</p>
+    <div class="mapbox" id="mapbox"><canvas id="map" height="280" aria-label="Feedline length versus band map"></canvas><div class="tip" id="tip" hidden></div></div>
+    <div class="legend"><span><i style="background:var(--ok)"></i>3:1 or better</span><span><i style="background:var(--mid)"></i>within your tuner</span><span><i style="background:var(--warn)"></i>needs a manual tuner (32:1)</span><span><i style="background:var(--bad)"></i>beyond 32:1</span><span><i style="background:var(--ink);width:3px"></i>your length</span></div>
+  </div>
+
+  <div class="card">
+    <div class="cardhead"><h2>SWR across HF</h2>
+      <div class="actions"><label class="filebtn ghostbtn"><input type="file" id="s1p" accept=".s1p,.S1P,.csv,.txt"> Overlay a NanoVNA sweep</label><button type="button" class="ghost small" id="clearMeas" hidden>Remove sweep</button></div></div>
+    <p class="sub">SWR at the tuner from 1.8 to 30 MHz. Solid is your balun ratio, faint lines are the others, red dotted is your tuner's limit. Load a Touchstone .s1p from NanoVNA Saver (or a CSV of MHz and SWR) to compare a real measurement.</p>
+    <canvas id="swr" height="320" aria-label="SWR versus frequency chart"></canvas>
+    <div class="legend" id="swrLegend"></div>
+  </div>
+
+  <div class="card">
+    <h2>Cut list and export</h2>
+    <div class="cut" id="cutList"></div>
+    <div class="actions"><button type="button" id="copyCut" class="ghost">Copy cut list</button><button type="button" id="copyMaa" class="ghost">Copy MMANA-GAL file</button><button type="button" id="saveMaa" class="ghost" hidden>Save MMANA-GAL file</button><span class="toast" id="toast"></span></div>
+    <p class="hint">The MMANA-GAL model lays the antenna along the Y axis so its broadside points along X. Heights are true heights above ground. Save gives a .txt file; rename it to .maa.</p>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Impedance details</summary>
+      <div class="scroll" style="margin-top:10px"><table>
+        <thead><tr><th>Band</th><th>Antenna Z (Ω)</th><th>Balun sees (Ω)</th><th>Tuner sees (Ω)</th><th>Line SWR</th><th>Feedline</th><th>Balun</th><th>Tuner</th><th>Peak V on line</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table></div>
+    </details>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>How it works and how accurate it is</summary>
+      <div class="notes">
+        <p><b>Antenna.</b> The element is solved with a thin-wire method-of-moments model (mixed-potential integral equation, triangle current basis, about 22 segments per wavelength). It handles bends, so inverted-V legs, sloped and hanging end wires, and tapered whips are modeled as they are built. Telescoping whips taper from 10 mm to 3 mm diameter. Ground is an image scaled by the soil's reflection coefficient, which is good above about 0.1 λ.</p>
+        <p><b>Checked against NEC-2.</b> Across inverted-V doublets (44 and 88 ft) and tapered whip dipoles with hanging end wires, feed point impedance lands within about 4% of NEC-2 (median), and within 10% on all but a few very-high-impedance points. Flat wires agree within 1–2%.</p>
+        <p><b>Feedline.</b> Ladder line and coax are lossy transmission lines with the extra loss from standing waves included. Window line's velocity factor and loss change when wet, so pick lengths from the middle of a good stretch on the map.</p>
+        <p><b>Balun losses.</b> A real balun's ferrite core loses power, most when the impedance it sees is extreme. That loss also lowers the SWR the tuner sees, which is why some bands tune in practice even though little power reaches the antenna. The loss settings are estimates: "Typical" and "High" reproduce what a NanoVNA measured on a whip dipole with an LDG-style 4:1. Pick "None" to see the antenna and feedline alone.</p>
+        <p><b>Tuners.</b> A band counts as matchable when the SWR at the tuner stays within the tuner's rating across the whole band. Tuner loss is estimated for a good L-network.</p>
+        <p><b>Not modeled.</b> Common-mode current on the feedline, nearby objects, the mast, and wire sag. Check with an analyzer at the shack end before cutting the final lengths.</p>
+      </div>
+    </details>
+  </div>
+</main>
+</div>
+</div>

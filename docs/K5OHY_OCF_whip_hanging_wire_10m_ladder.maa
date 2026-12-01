@@ -1,0 +1,29 @@
+K5OHY OCF whip dipole 12+20 ft, hanging tip wire, 10 m 450 ohm line
+*
+14.175
+***Wires***
+8
+0.0000,	-0.0138,	7.6200,	0.0000,	-3.6576,	7.6200,	4.000e-03,	-1
+0.0000,	0.0138,	7.6200,	0.0000,	5.2000,	7.6200,	4.000e-03,	-1
+0.0000,	5.2000,	7.6200,	0.0000,	5.2000,	6.7100,	5.000e-04,	-1
+0.0000,	-0.0138,	7.6200,	0.0000,	-0.0138,	1.0000,	6.500e-04,	-1
+0.0000,	0.0138,	7.6200,	0.0000,	0.0138,	1.0000,	6.500e-04,	-1
+0.0000,	-0.0138,	1.0000,	4.3800,	-0.0138,	1.0000,	6.500e-04,	-1
+0.0000,	0.0138,	1.0000,	4.3800,	0.0138,	1.0000,	6.500e-04,	-1
+4.3800,	-0.0138,	1.0000,	4.3800,	0.0138,	1.0000,	6.500e-04,	-1
+*** Source ***
+1,	1
+w8c,	0.0,	1.0
+*** Load ***
+0,	1
+*** Segmentation ***
+800,	80,	2.0,	2
+*** G/H/M/R/AzEl/X ***
+2,	0.0,	0,	200.0,	120,	60,	0.0
+###Comment###
+All Z coordinates are true height above ground (height setting 0). Feedpoint at 7.62 m (25 ft).
+Short leg 3.66 m (12 ft). Long leg 5.2 m whip + 0.91 m (3 ft) wire hanging straight down.
+Ladder line modeled as two #16 wires 27.6 mm apart (about 450 ohms), 11.0 m long:
+6.62 m down, then 4.38 m along at 1 m high. Bare-wire line is 11.0 m to match 10 m of window line with VF 0.91.
+Source is at the shack end of the line. SWR is referenced to 200 ohms, so it reads what a 4:1 balun into a 50 ohm tuner sees.
+To tilt the hanging wire instead, change wire 3's end point, e.g. 0, 5.85, 7.25 for 45 degrees.

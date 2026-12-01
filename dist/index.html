@@ -1,0 +1,1528 @@
+<title>Doublet Feedline Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: the drawn antenna system and band board lead; settings rack on the left, finder and charts below; one column on phones */
+:root {
+  --bg: #E8ECEF; --panel: #FFFFFF; --sunk: #F2F5F7; --ink: #13202B; --muted: #566573; --line: #CFD8DE;
+  --accent: #1A6B89; --accent-soft: #D6E9F1; --accent-ink: #FFFFFF; --copper: #B4682B; --sky: #F5F8FA;
+  --ok: #2B8754; --ok-soft: #DDF0E4; --mid: #8DC6A0; --warn: #D29B22; --warn-soft: #F8EDD3; --bad: #C2463A; --bad-soft: #F7E0DD; --off: #B8C2C9;
+  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0D1318; --panel: #151F28; --sunk: #101920; --ink: #E0E7ED; --muted: #8F9DAA; --line: #283642;
+  --accent: #5AB0D0; --accent-soft: #1A3644; --accent-ink: #08161D; --copper: #DD8F50; --sky: #111B24;
+  --ok: #49B079; --ok-soft: #173326; --mid: #2D6A48; --warn: #E1AE48; --warn-soft: #3A2F16; --bad: #E2675B; --bad-soft: #3B1F1C; --off: #384652; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0D1318; --panel: #151F28; --sunk: #101920; --ink: #E0E7ED; --muted: #8F9DAA; --line: #283642;
+  --accent: #5AB0D0; --accent-soft: #1A3644; --accent-ink: #08161D; --copper: #DD8F50; --sky: #111B24;
+  --ok: #49B079; --ok-soft: #173326; --mid: #2D6A48; --warn: #E1AE48; --warn-soft: #3A2F16; --bad: #E2675B; --bad-soft: #3B1F1C; --off: #384652; color-scheme: dark }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.5; padding-inline: 16px; padding-block: 20px 48px }
+.wrap { max-width: 1340px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px }
+.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between }
+.top h1 { font-family: var(--display); font-weight: 700; font-size: clamp(30px, 4vw, 44px); margin: 0; line-height: 1 }
+.top p { margin: 6px 0 0; color: var(--muted); max-width: 72ch }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel) }
+.seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 7px 13px; font: 600 13px var(--body) }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink) }
+.seg.full { display: flex } .seg.full button { flex: 1 }
+.grid { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; align-items: start }
+@media (max-width: 920px) { .grid { grid-template-columns: minmax(0, 1fr) } .rack { position: static !important; max-height: none !important } }
+.rack { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); max-height: calc(100vh - 24px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 16px 16px }
+.rack section { display: flex; flex-direction: column; gap: 10px; padding-block: 14px; border-bottom: 1px solid var(--line) }
+.rack section:last-child { border-bottom: 0 }
+.label { font-family: var(--display); font-weight: 600; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted) }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.field > span { font-size: 12.5px; color: var(--muted) }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+input[type=number], select { width: 100%; font: 500 14px var(--mono); color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px }
+select { font-family: var(--body) }
+input:focus-visible, select:focus-visible, button:focus-visible, .chip:focus-within { outline: 2px solid var(--accent); outline-offset: 1px }
+.hint { font-size: 12px; color: var(--muted); font-family: var(--mono) }
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+.chip { position: relative; display: inline-flex }
+.chip input { position: absolute; opacity: 0; inset: 0; cursor: pointer; margin: 0 }
+.chip span { font: 500 12.5px var(--mono); padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--sunk) }
+.chip input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
+.chip.prio input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--panel) }
+button { font: 600 13.5px var(--body); border-radius: 7px; padding: 9px 14px; cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink) }
+button.ghost { background: transparent; color: var(--accent) }
+button:disabled { opacity: .55; cursor: progress }
+.main { display: flex; flex-direction: column; gap: 18px; min-width: 0 }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; display: flex; flex-direction: column; gap: 12px }
+.card h2 { font-family: var(--display); font-weight: 600; font-size: 23px; margin: 0; letter-spacing: .01em }
+.card .sub { color: var(--muted); margin: -6px 0 0; font-size: 13px; max-width: 80ch }
+.hero { padding: 0; overflow: hidden; gap: 0 }
+.diagram { background: var(--sky); border-bottom: 1px solid var(--line) }
+.diagram svg { display: block; width: 100%; height: auto; max-height: 340px }
+.verdict { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; padding: 16px }
+.big { font-family: var(--display); font-weight: 700; font-size: 56px; line-height: .9 }
+.big small { font-size: 26px; color: var(--muted); font-weight: 600 }
+.stat { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.stat b { font: 500 17px var(--mono) }
+.stat span { font-size: 12px; color: var(--muted) }
+.vtext { flex: 1 1 280px; color: var(--muted); font-size: 13.5px; margin: 0; min-width: 0 }
+.vtext strong { color: var(--ink) }
+.compare { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px }
+.cmpbtn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: var(--sunk); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; min-width: 150px; text-align: left }
+.cmpbtn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft) }
+.cmpbtn b { font: 600 15px var(--mono) }
+.cmpbtn span { font: 400 12px var(--body); color: var(--muted) }
+.board { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 10px }
+.tile { border-radius: 10px; padding: 11px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--sunk); border: 1px solid var(--line) }
+.tile.ok { background: var(--ok-soft); border-color: transparent }
+.tile.warn { background: var(--warn-soft); border-color: transparent }
+.tile.bad { background: var(--bad-soft); border-color: transparent }
+.tile .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+.tile .bn { font-family: var(--display); font-weight: 700; font-size: 24px; line-height: 1 }
+.tile .sw { font: 600 18px var(--mono) }
+.tile .fr { font: 400 11.5px var(--mono); color: var(--muted) }
+.tuners { display: flex; flex-wrap: wrap; gap: 4px }
+.tuners i { font-style: normal; font: 600 11px var(--body); padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--panel) }
+.tuners i.y { background: var(--ok); border-color: var(--ok); color: #fff }
+.tuners i.me { box-shadow: 0 0 0 2px var(--ink) }
+.tile .ls { font-size: 12px; color: var(--muted) }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted) }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px }
+.finder { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 16px; align-items: end }
+.finder .field > span { font-size: 12.5px }
+.radio { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px }
+.radio label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer }
+.progress { height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden }
+.progress div { height: 100%; width: 0; background: var(--accent); transition: width .15s }
+.results { display: flex; flex-direction: column; gap: 8px }
+.res { display: grid; grid-template-columns: 32px minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--sunk); cursor: pointer; text-align: left; color: var(--ink); font: inherit }
+.res:hover { border-color: var(--accent) }
+.res .rk { font: 700 20px var(--display); color: var(--muted) }
+.res .spec { font: 600 14.5px var(--mono); min-width: 0 }
+.res .spec small { display: block; font: 400 12px var(--body); color: var(--muted) }
+.res .meta { font-size: 12.5px; color: var(--muted); min-width: 0 }
+.res .bands { display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end }
+.res .bands em { font: 600 11px var(--mono); font-style: normal; padding: 2px 5px; border-radius: 4px; color: #fff }
+@media (max-width: 760px) { .res { grid-template-columns: 28px minmax(0, 1fr) } .res .meta, .res .bands { grid-column: 2 } .res .bands { justify-content: flex-start } }
+.mapbox { position: relative }
+canvas { display: block; width: 100%; touch-action: manipulation }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font: 500 12px var(--mono); padding: 5px 8px; border-radius: 5px; white-space: nowrap; transform: translate(-50%, -115%); z-index: 2 }
+.scroll { overflow-x: auto }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; min-width: 760px }
+th { font-family: var(--display); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; font-size: 12px; color: var(--muted); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap }
+td { padding: 7px 8px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 13px; white-space: nowrap }
+details > summary { cursor: pointer; font-family: var(--display); font-weight: 600; font-size: 20px; list-style: none; display: flex; justify-content: space-between; align-items: center }
+details > summary::-webkit-details-marker { display: none }
+details > summary::after { content: "+"; font: 500 22px var(--mono); color: var(--muted) }
+details[open] > summary::after { content: "−" }
+.cut { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px }
+.cut div { border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px }
+.cut b { font: 600 20px var(--mono) }
+.cut span { font-size: 12px; color: var(--muted) }
+.cut em { font-style: normal; font: 500 12px var(--mono); color: var(--muted) }
+.notes { color: var(--muted); font-size: 13px; max-width: 84ch; display: flex; flex-direction: column; gap: 8px; margin-top: 10px }
+.notes p { margin: 0 }
+.notes b { color: var(--ink); font-weight: 600 }
+.toast { font-size: 12.5px; color: var(--ok); min-height: 1em }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px }
+@media (max-width: 1150px) { .pair { grid-template-columns: minmax(0, 1fr) } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important } }
+
+.warnbar { margin: 0 16px 12px; padding: 9px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--ink); font-size: 13px }
+.cardhead { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between }
+.busy { font: 500 12.5px var(--mono); color: var(--muted) }
+.actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center }
+button.small { padding: 6px 10px; font-size: 12.5px }
+.filebtn { position: relative; display: inline-flex; align-items: center; cursor: pointer; font: 600 13px var(--body); border-radius: 7px; padding: 7px 12px; border: 1px solid var(--accent); color: var(--accent); background: transparent }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100% }
+.filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 1px }
+.field.check { flex-direction: row; align-items: center; gap: 8px; font-size: 13px }
+details.sub-d { border-top: 1px dashed var(--line); padding-top: 8px }
+details.sub-d > summary { font: 600 13px var(--body); color: var(--ink); justify-content: flex-start; gap: 8px }
+details.sub-d > summary::after { margin-left: auto; font-size: 18px }
+details.sub-d[open] > summary { margin-bottom: 8px }
+.tile .ms { font: 500 12px var(--mono); color: var(--ink) }
+.tile .ls b { color: var(--ink); font-weight: 600 }
+.res .tag { display: inline-block; font: 600 11px var(--body); padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); margin-left: 6px; vertical-align: 1px }
+p.hint { margin: 0 }
+.diagram svg text { paint-order: stroke; stroke: var(--sky); stroke-width: 3px; stroke-linejoin: round }
+</style><div class="wrap">
+<div class="top">
+  <div>
+    <h1>Doublet Feedline Planner</h1>
+    <p>Plan a doublet, dipole, inverted-V, off-center or whip antenna. See which bands your tuner can match and how much power is lost along the way, compare baluns, and find the lengths that cover the most bands.</p>
+  </div>
+  <div class="seg" role="group" aria-label="Units"><button type="button" id="uft" aria-pressed="true">feet</button><button type="button" id="um" aria-pressed="false">meters</button></div>
+</div>
+
+<div class="card hero">
+  <div class="diagram" id="diagram"></div>
+  <div class="verdict">
+    <div class="stat"><div class="big" id="vBig">–</div><span id="vBigLbl">priority bands your tuner can match</span></div>
+    <div class="stat"><b id="vAll">–</b><span>all selected bands</span></div>
+    <div class="stat"><b id="vLoss">–</b><span>average loss, tunable bands</span></div>
+    <p class="vtext" id="vText"></p>
+  </div>
+  <div class="warnbar" id="warnbar" hidden></div>
+  <div class="compare" id="compare" role="group" aria-label="Balun comparison"></div>
+</div>
+
+<div class="grid">
+<aside class="rack" aria-label="Antenna and station settings">
+  <section>
+    <label class="field"><span class="label">Start from</span>
+      <select id="preset"></select></label>
+    <p class="hint" id="presetNote"></p>
+  </section>
+  <section>
+    <div class="label">Antenna</div>
+    <div class="seg full" role="group" aria-label="Feed point"><button type="button" id="mCenter" aria-pressed="true">Center-fed</button><button type="button" id="mOcf" aria-pressed="false">Off-center</button></div>
+    <div id="centerFields">
+      <label class="field"><span>Total length, <span class="u">ft</span></span><input id="tlen" data-len type="number" min="3" step="0.5" value="88"></label>
+    </div>
+    <div id="ocfFields" class="row2" hidden>
+      <label class="field"><span>Short leg, <span class="u">ft</span></span><input id="legA" data-len type="number" min="1" step="0.5" value="12"></label>
+      <label class="field"><span>Long leg, <span class="u">ft</span></span><input id="legB" data-len type="number" min="1" step="0.5" value="20"></label>
+    </div>
+    <div class="hint" id="legHint"></div>
+    <div class="row2">
+      <label class="field"><span id="htLbl">Feed point height, <span class="u">ft</span></span><input id="ht" data-len type="number" min="2" step="1" value="40"></label>
+      <label class="field"><span>Leg droop</span>
+        <select id="droop"><option value="0">Flat</option><option value="15">Inverted-V, 15°</option><option value="30">Inverted-V, 30°</option><option value="40">Inverted-V, 40°</option><option value="50">Inverted-V, 50°</option></select></label>
+    </div>
+    <div class="row2">
+      <label class="field"><span>Element</span>
+        <select id="wire"><option value="2.053">AWG 12 wire</option><option value="1.628" selected>AWG 14 wire</option><option value="1.291">AWG 16 wire</option><option value="1.024">AWG 18 wire</option><option value="whip">Telescoping whips</option><option value="12.7">½ in tubing</option></select></label>
+      <label class="field"><span>Ground</span>
+        <select id="ground">
+          <option value="5,0.001">Very poor (dry sand)</option>
+          <option value="13,0.002">Poor (rocky, dry)</option>
+          <option value="13,0.005" selected>Average</option>
+          <option value="20,0.0303">Very good (wet)</option>
+          <option value="81,5">Salt water</option>
+          <option value="free">Free space</option>
+        </select></label>
+    </div>
+    <details class="sub-d" id="tailBox">
+      <summary>End wires <span class="hint" id="tailSum"></span></summary>
+      <p class="hint">Extra wire clipped to the end of each leg: straight out, sloped down to a stake, or hanging down.</p>
+      <div class="row2">
+        <label class="field"><span>Short side, <span class="u">ft</span></span><input id="tailA" data-len type="number" min="0" step="0.5" value="0"></label>
+        <label class="field"><span>Angle</span><select id="tailAngA"><option value="0">Straight out</option><option value="45">Sloped 45°</option><option value="90">Hanging down</option></select></label>
+        <label class="field"><span>Long side, <span class="u">ft</span></span><input id="tailB" data-len type="number" min="0" step="0.5" value="0"></label>
+        <label class="field"><span>Angle</span><select id="tailAngB"><option value="0">Straight out</option><option value="45">Sloped 45°</option><option value="90">Hanging down</option></select></label>
+      </div>
+    </details>
+  </section>
+  <section>
+    <div class="label">Feed system</div>
+    <label class="field"><span>Feedline</span><select id="ftype"></select></label>
+    <div class="row2" id="customLine" hidden>
+      <label class="field"><span>Impedance, Ω</span><input id="cz0" type="number" min="25" max="1000" step="5" value="500"></label>
+      <label class="field"><span>Loss, dB/100 ft at 10 MHz</span><input id="closs" type="number" min="0" max="5" step="0.01" value="0.10"></label>
+    </div>
+    <div class="row2">
+      <label class="field"><span>Length, <span class="u">ft</span></span><input id="flen" data-len type="number" min="0.5" step="0.5" value="50"></label>
+      <label class="field"><span>Velocity factor</span><input id="fvf" type="number" min="0.5" max="1" step="0.01" value="0.91"></label>
+    </div>
+    <div class="field"><span>Balun</span>
+      <div class="seg full" role="group" aria-label="Balun ratio"><button type="button" data-ratio="1">1:1</button><button type="button" data-ratio="4" aria-pressed="true">4:1</button><button type="button" data-ratio="6">6:1</button></div></div>
+    <div class="row2">
+      <label class="field"><span>Balun is at</span><select id="bloc"><option value="shack">Shack end of the line</option><option value="feed">Antenna feed point</option></select></label>
+      <label class="field"><span>Balun losses</span><select id="bloss"><option value="ideal">None (ideal)</option><option value="low">Low (big current balun)</option><option value="typical" selected>Typical ferrite balun</option><option value="lossy">High (small or voltage type)</option></select></label>
+    </div>
+    <div class="row2">
+      <label class="field"><span>Coax to tuner</span>
+        <select id="ctype"><option value="rg8x">RG-8X</option><option value="rg58">RG-58</option><option value="rg213" selected>RG-213</option><option value="lmr400">LMR-400</option></select></label>
+      <label class="field"><span>Coax length, <span class="u">ft</span></span><input id="clen" data-len type="number" min="0" step="1" value="0"></label>
+    </div>
+  </section>
+  <section>
+    <div class="label">Tuner</div>
+    <div class="row2">
+      <label class="field"><span>Your tuner</span>
+        <select id="tuner"><option value="3">Rig ATU (3:1)</option><option value="10" selected>Autotuner (10:1)</option><option value="16">Wide autotuner (16:1)</option><option value="32">Manual tuner (32:1)</option></select></label>
+      <label class="field"><span>Power, W</span><input id="pwr" type="number" min="1" max="1500" step="5" value="100"></label>
+    </div>
+  </section>
+  <section>
+    <div class="label">Bands</div>
+    <div class="chips" id="bandChips"></div>
+    <div class="field"><span>★ Priority bands, matched first</span><div class="chips" id="prioChips"></div></div>
+  </section>
+</aside>
+
+<main class="main">
+  <div class="card">
+    <div class="cardhead"><h2>Band board</h2><span class="busy" id="busy" hidden>calculating…</span></div>
+    <p class="sub">SWR the tuner sees, worst across each band, and which kind of tuner can match it. Loss is everything between the radio and the antenna: coax, balun, feedline and tuner.</p>
+    <div class="board" id="board"></div>
+  </div>
+
+  <div class="card" id="jumpCard">
+    <h2>Jumper helper</h2>
+    <p class="sub">A short piece of the same feedline added in series moves the impedance at the tuner. These are the jumpers that help most with your current setup.</p>
+    <div class="results" id="jumpers"></div>
+  </div>
+
+  <div class="card">
+    <h2>Design finder</h2>
+    <p class="sub">Searches element length, feedline length and balun ratio together, keeping your shape, element and end wires. Designs are ranked by ★ priority bands first, then all bands, then lowest SWR and loss.</p>
+    <div class="finder">
+      <div id="fCenter" class="row2">
+        <label class="field"><span>Total length from, <span class="u">ft</span></span><input id="sTmin" data-len type="number" min="5" step="1" value="40"></label>
+        <label class="field"><span>to, <span class="u">ft</span></span><input id="sTmax" data-len type="number" min="6" step="1" value="135"></label>
+      </div>
+      <div id="fOcf" class="row2" hidden>
+        <label class="field"><span>Short leg up to, <span class="u">ft</span></span><input id="sAmax" data-len type="number" min="2" step="1" value="17"></label>
+        <label class="field"><span>Long leg up to, <span class="u">ft</span></span><input id="sBmax" data-len type="number" min="2" step="1" value="17"></label>
+      </div>
+      <div class="field"><span>Feedline length</span>
+        <div class="radio"><label><input type="radio" name="fmode" id="fKeep" value="keep" checked> Keep mine</label><label><input type="radio" name="fmode" id="fRange" value="range"> Search a range</label></div></div>
+      <div id="fRangeFields" class="row2" hidden>
+        <label class="field"><span>Feedline from, <span class="u">ft</span></span><input id="sFmin" data-len type="number" min="1" step="1" value="20"></label>
+        <label class="field"><span>to, <span class="u">ft</span></span><input id="sFmax" data-len type="number" min="2" step="1" value="100"></label>
+      </div>
+      <label class="field check" id="ocfTryField"><input type="checkbox" id="tryOcf"> Also try off-center feed points</label>
+      <button type="button" id="find">Find the best designs</button>
+    </div>
+    <div class="progress" id="prog" hidden><div></div></div>
+    <div class="results" id="results"><p class="sub" style="margin:0">Set your limits and press Find. Tap a result to load it.</p></div>
+  </div>
+
+  <div class="card">
+    <h2>Feedline length map</h2>
+    <p class="sub">Current antenna and balun: each row is a band, each column a feedline length, colored by what your tuner can do. The top bar is blue where every band works and green where every ★ band works. Tap a column to use that length.</p>
+    <div class="mapbox" id="mapbox"><canvas id="map" height="280" aria-label="Feedline length versus band map"></canvas><div class="tip" id="tip" hidden></div></div>
+    <div class="legend"><span><i style="background:var(--ok)"></i>3:1 or better</span><span><i style="background:var(--mid)"></i>within your tuner</span><span><i style="background:var(--warn)"></i>needs a manual tuner (32:1)</span><span><i style="background:var(--bad)"></i>beyond 32:1</span><span><i style="background:var(--ink);width:3px"></i>your length</span></div>
+  </div>
+
+  <div class="card">
+    <div class="cardhead"><h2>SWR across HF</h2>
+      <div class="actions"><label class="filebtn ghostbtn"><input type="file" id="s1p" accept=".s1p,.S1P,.csv,.txt"> Overlay a NanoVNA sweep</label><button type="button" class="ghost small" id="clearMeas" hidden>Remove sweep</button></div></div>
+    <p class="sub">SWR at the tuner from 1.8 to 30 MHz. Solid is your balun ratio, faint lines are the others, red dotted is your tuner's limit. Load a Touchstone .s1p from NanoVNA Saver (or a CSV of MHz and SWR) to compare a real measurement.</p>
+    <canvas id="swr" height="320" aria-label="SWR versus frequency chart"></canvas>
+    <div class="legend" id="swrLegend"></div>
+  </div>
+
+  <div class="card">
+    <h2>Cut list and export</h2>
+    <div class="cut" id="cutList"></div>
+    <div class="actions"><button type="button" id="copyCut" class="ghost">Copy cut list</button><button type="button" id="copyMaa" class="ghost">Copy MMANA-GAL file</button><button type="button" id="saveMaa" class="ghost" hidden>Save MMANA-GAL file</button><span class="toast" id="toast"></span></div>
+    <p class="hint">The MMANA-GAL model lays the antenna along the Y axis so its broadside points along X. Heights are true heights above ground. Save gives a .txt file; rename it to .maa.</p>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Impedance details</summary>
+      <div class="scroll" style="margin-top:10px"><table>
+        <thead><tr><th>Band</th><th>Antenna Z (Ω)</th><th>Balun sees (Ω)</th><th>Tuner sees (Ω)</th><th>Line SWR</th><th>Feedline</th><th>Balun</th><th>Tuner</th><th>Peak V on line</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table></div>
+    </details>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>How it works and how accurate it is</summary>
+      <div class="notes">
+        <p><b>Antenna.</b> The element is solved with a thin-wire method-of-moments model (mixed-potential integral equation, triangle current basis, about 22 segments per wavelength). It handles bends, so inverted-V legs, sloped and hanging end wires, and tapered whips are modeled as they are built. Telescoping whips taper from 10 mm to 3 mm diameter. Ground is an image scaled by the soil's reflection coefficient, which is good above about 0.1 λ.</p>
+        <p><b>Checked against NEC-2.</b> Across inverted-V doublets (44 and 88 ft) and tapered whip dipoles with hanging end wires, feed point impedance lands within about 4% of NEC-2 (median), and within 10% on all but a few very-high-impedance points. Flat wires agree within 1–2%.</p>
+        <p><b>Feedline.</b> Ladder line and coax are lossy transmission lines with the extra loss from standing waves included. Window line's velocity factor and loss change when wet, so pick lengths from the middle of a good stretch on the map.</p>
+        <p><b>Balun losses.</b> A real balun's ferrite core loses power, most when the impedance it sees is extreme. That loss also lowers the SWR the tuner sees, which is why some bands tune in practice even though little power reaches the antenna. The loss settings are estimates: "Typical" and "High" reproduce what a NanoVNA measured on a whip dipole with an LDG-style 4:1. Pick "None" to see the antenna and feedline alone.</p>
+        <p><b>Tuners.</b> A band counts as matchable when the SWR at the tuner stays within the tuner's rating across the whole band. Tuner loss is estimated for a good L-network.</p>
+        <p><b>Not modeled.</b> Common-mode current on the feedline, nearby objects, the mast, and wire sag. Check with an analyzer at the shack end before cutting the final lengths.</p>
+      </div>
+    </details>
+  </div>
+</main>
+</div>
+</div>
+<script>
+
+// ---------- Doublet solver core ----------
+// Hallen integral equation, pulse basis, point matching, delta-gap feed at center.
+// Ground modelled with an image wire weighted by the vertical-incidence Fresnel coefficient.
+const C0 = 299792458, ETA = 376.730313, EPS0 = 8.8541878128e-12;
+const FT = 0.3048;
+
+// Gauss-Legendre 8 point
+const GX = [-0.9602898564975363,-0.7966664774136267,-0.5255324099163290,-0.1834346424956498,0.1834346424956498,0.5255324099163290,0.7966664774136267,0.9602898564975363];
+const GW = [0.1012285362903763,0.2223810344533745,0.3137066458778873,0.3626837833783620,0.3626837833783620,0.3137066458778873,0.2223810344533745,0.1012285362903763];
+
+function groundGamma(f, ground) {
+  if (ground.type === 'free') return [0, 0];
+  if (ground.type === 'perfect') return [-1, 0];
+  // eps_c = er - j*sigma/(w eps0); n = sqrt(eps_c); Gamma = (1-n)/(1+n)
+  const er = ground.er, im = -ground.sigma / (2 * Math.PI * f * EPS0);
+  const mag = Math.hypot(er, im), ang = Math.atan2(im, er);
+  const nr = Math.sqrt(mag) * Math.cos(ang / 2), ni = Math.sqrt(mag) * Math.sin(ang / 2);
+  // (1-n)/(1+n)
+  const ar = 1 - nr, ai = -ni, br = 1 + nr, bi = ni;
+  const d = br * br + bi * bi;
+  return [(ar * br + ai * bi) / d, (ai * br - ar * bi) / d];
+}
+
+// Feedpoint impedance of a straight horizontal center-fed wire.
+// totalLen m, radius m, height m, f Hz
+function dipoleZ(f, totalLen, radius, height, ground, Nforce) {
+  // Triangle (piecewise-linear) basis on interior nodes, current forced to zero at wire ends.
+  const k = 2 * Math.PI * f / C0;
+  const lam = C0 / f;
+  let N = Math.ceil(totalLen / lam * 20);
+  N = Math.max(20, Math.min(90, N));
+  if (Nforce) N = Nforce;
+  if (N % 2) N++;            // even segment count -> node at the center (feed)
+  const L = totalLen / 2, D = totalLen / N, a = radius;
+  const [gr, gi] = groundGamma(f, ground);
+  const h2 = 2 * height, hasImg = gr !== 0 || gi !== 0;
+  const inv4pi = 1 / (4 * Math.PI);
+  const Kr = new Float64Array(N + 1), Ki = new Float64Array(N + 1);
+  for (let j = 0; j <= N; j++) {
+    const d = j * D;
+    // static part, analytic
+    const S = (u0, u1) => [Math.asinh(u1 / a) - Math.asinh(u0 / a), Math.hypot(u1, a) - Math.hypot(u0, a)];
+    const [A1, B1] = S(d - D, d), [A2, B2] = S(d, d + D);
+    let sr = ((D - d) / D) * A1 + B1 / D + ((D + d) / D) * A2 - B2 / D, si = 0, ir = 0, ii = 0;
+    for (const side of [-1, 1]) {
+      for (let g = 0; g < 8; g++) {
+        const v = side * (D / 2) * (1 + GX[g]);           // v in [0,D] or [-D,0]
+        const w = GW[g] * (D / 2) * (1 - Math.abs(v) / D);
+        const u = d - v, R = Math.sqrt(u * u + a * a);
+        sr += w * (Math.cos(k * R) - 1) / R; si -= w * Math.sin(k * R) / R;
+        if (hasImg) { const R2 = Math.sqrt(u * u + h2 * h2); ir += w * Math.cos(k * R2) / R2; ii -= w * Math.sin(k * R2) / R2; }
+      }
+    }
+    Kr[j] = inv4pi * (sr + gr * ir - gi * ii);
+    Ki[j] = inv4pi * (si + gr * ii + gi * ir);
+  }
+  const nb = N - 1, n1 = nb + 1;  // unknowns: nb node currents + C
+  const Ar = new Float64Array(n1 * n1), Ai = new Float64Array(n1 * n1);
+  const br = new Float64Array(n1), bi = new Float64Array(n1);
+  for (let m = 0; m < n1; m++) {
+    const im = m < nb ? m + 1 : N;   // match at interior nodes, then at the wire end
+    const zm = -L + im * D;
+    for (let n = 0; n < nb; n++) {
+      const j = Math.abs(im - (n + 1));
+      Ar[m * n1 + n] = Kr[j]; Ai[m * n1 + n] = Ki[j];
+    }
+    Ar[m * n1 + nb] = 0; Ai[m * n1 + nb] = Math.cos(k * zm) / ETA;
+    br[m] = 0; bi[m] = -0.5 * Math.sin(k * Math.abs(zm)) / ETA;
+  }
+  const x = csolve(Ar, Ai, br, bi, n1);
+  const c = N / 2 - 1;
+  const Ir = x[0][c], Ii = x[1][c], den = Ir * Ir + Ii * Ii;
+  return [Ir / den, -Ii / den];
+}
+
+function csolve(Ar, Ai, br, bi, n) {
+  for (let col = 0; col < n; col++) {
+    let p = col, best = -1;
+    for (let r = col; r < n; r++) {
+      const v = Ar[r * n + col] ** 2 + Ai[r * n + col] ** 2;
+      if (v > best) { best = v; p = r; }
+    }
+    if (p !== col) {
+      for (let cc = 0; cc < n; cc++) {
+        let t = Ar[p * n + cc]; Ar[p * n + cc] = Ar[col * n + cc]; Ar[col * n + cc] = t;
+        t = Ai[p * n + cc]; Ai[p * n + cc] = Ai[col * n + cc]; Ai[col * n + cc] = t;
+      }
+      let t = br[p]; br[p] = br[col]; br[col] = t; t = bi[p]; bi[p] = bi[col]; bi[col] = t;
+    }
+    const pr = Ar[col * n + col], pi = Ai[col * n + col], pd = pr * pr + pi * pi;
+    for (let r = col + 1; r < n; r++) {
+      const er = Ar[r * n + col], ei = Ai[r * n + col];
+      if (er === 0 && ei === 0) continue;
+      const fr = (er * pr + ei * pi) / pd, fi = (ei * pr - er * pi) / pd;
+      for (let cc = col; cc < n; cc++) {
+        const ar = Ar[col * n + cc], ai = Ai[col * n + cc];
+        Ar[r * n + cc] -= fr * ar - fi * ai; Ai[r * n + cc] -= fr * ai + fi * ar;
+      }
+      br[r] -= fr * br[col] - fi * bi[col]; bi[r] -= fr * bi[col] + fi * br[col];
+    }
+  }
+  const xr = new Float64Array(n), xi = new Float64Array(n);
+  for (let r = n - 1; r >= 0; r--) {
+    let sr = br[r], si = bi[r];
+    for (let cc = r + 1; cc < n; cc++) {
+      const ar = Ar[r * n + cc], ai = Ai[r * n + cc];
+      sr -= ar * xr[cc] - ai * xi[cc]; si -= ar * xi[cc] + ai * xr[cc];
+    }
+    const pr = Ar[r * n + r], pi = Ai[r * n + r], pd = pr * pr + pi * pi;
+    xr[r] = (sr * pr + si * pi) / pd; xi[r] = (si * pr - sr * pi) / pd;
+  }
+  return [xr, xi];
+}
+
+// Off-center-fed straight horizontal wire: legs a (m) and b (m), feed at the junction.
+function ocfZ(f, legA, legB, radius, height, ground) {
+  const k = 2 * Math.PI * f / C0, lam = C0 / f, total = legA + legB;
+  const D0 = Math.min(lam / 20, total / 24);
+  // Pick a segment count that puts the feed point as close as possible to the real split.
+  const Nmin = Math.max(8, Math.ceil(total / D0)), frac = legA / total;
+  let N = Nmin, nA = Math.max(1, Math.round(frac * Nmin)), err = Math.abs(nA / Nmin - frac);
+  for (let n = Nmin + 1; n <= Math.min(Math.round(Nmin * 1.6), 160) && err * total > 0.01 * total / Nmin; n++) {
+    const k = Math.max(1, Math.round(frac * n)), e = Math.abs(k / n - frac);
+    if (e < err - 1e-12) { N = n; nA = k; err = e; }
+  }
+  const D = total / N, L = total / 2, a = radius;
+  const zf = -L + nA * D;
+  const [gr, gi] = groundGamma(f, ground);
+  const h2 = 2 * height, hasImg = gr !== 0 || gi !== 0, inv4pi = 1 / (4 * Math.PI);
+  const Kr = new Float64Array(N + 1), Ki = new Float64Array(N + 1);
+  for (let j = 0; j <= N; j++) {
+    const d = j * D;
+    const S = (u0, u1) => [Math.asinh(u1 / a) - Math.asinh(u0 / a), Math.hypot(u1, a) - Math.hypot(u0, a)];
+    const [A1, B1] = S(d - D, d), [A2, B2] = S(d, d + D);
+    let sr = ((D - d) / D) * A1 + B1 / D + ((D + d) / D) * A2 - B2 / D, si = 0, ir = 0, ii = 0;
+    for (const side of [-1, 1]) for (let g = 0; g < 8; g++) {
+      const v = side * (D / 2) * (1 + GX[g]), w = GW[g] * (D / 2) * (1 - Math.abs(v) / D);
+      const u = d - v, R = Math.sqrt(u * u + a * a);
+      sr += w * (Math.cos(k * R) - 1) / R; si -= w * Math.sin(k * R) / R;
+      if (hasImg) { const R2 = Math.sqrt(u * u + h2 * h2); ir += w * Math.cos(k * R2) / R2; ii -= w * Math.sin(k * R2) / R2; }
+    }
+    Kr[j] = inv4pi * (sr + gr * ir - gi * ii); Ki[j] = inv4pi * (si + gr * ii + gi * ir);
+  }
+  const nb = N - 1, n1 = nb + 2;
+  const Ar = new Float64Array(n1 * n1), Ai = new Float64Array(n1 * n1), br = new Float64Array(n1), bi = new Float64Array(n1);
+  for (let m = 0; m < n1; m++) {
+    const im = m < nb ? m + 1 : (m === nb ? 0 : N);
+    const zm = -L + im * D;
+    for (let n = 0; n < nb; n++) { const j = Math.abs(im - (n + 1)); Ar[m * n1 + n] = Kr[j]; Ai[m * n1 + n] = Ki[j]; }
+    Ai[m * n1 + nb] = Math.cos(k * zm) / ETA; Ai[m * n1 + nb + 1] = Math.sin(k * zm) / ETA;
+    bi[m] = -0.5 * Math.sin(k * Math.abs(zm - zf)) / ETA;
+  }
+  const x = csolve(Ar, Ai, br, bi, n1);
+  const c = nA - 1, Ir = x[0][c], Ii = x[1][c], den = Ir * Ir + Ii * Ii;
+  return [Ir / den, -Ii / den];
+}
+
+// Lossy line: Zin given load Z, Z0 real, length m, VF, loss dB/100ft matched at f
+function lineXform(ZL, Z0, lenM, vf, lossDb100, f) {
+  const alpha = lossDb100 / 8.685889638 / (100 * FT); // Np/m
+  const beta = 2 * Math.PI * f / (C0 * vf);
+  // Gamma_L
+  const [zr, zi] = ZL;
+  const nr = zr - Z0, ni = zi, dr = zr + Z0, di = zi, dd = dr * dr + di * di;
+  const gr = (nr * dr + ni * di) / dd, gi = (ni * dr - nr * di) / dd;
+  const g2 = gr * gr + gi * gi;
+  // Gamma_in = Gamma_L * exp(-2 gamma l)
+  const e = Math.exp(-2 * alpha * lenM), ph = -2 * beta * lenM;
+  const c = Math.cos(ph), s = Math.sin(ph);
+  const Gr = e * (gr * c - gi * s), Gi = e * (gr * s + gi * c);
+  // Zin = Z0 (1+G)/(1-G)
+  const ar = 1 + Gr, ai = Gi, br = 1 - Gr, bi = -Gi, bd = br * br + bi * bi;
+  const Zr = Z0 * (ar * br + ai * bi) / bd, Zi = Z0 * (ai * br - ar * bi) / bd;
+  const e2 = Math.exp(-2 * alpha * lenM);
+  const eff = g2 >= 1 ? 0 : e2 * (1 - g2) / (1 - g2 * e2 * e2);
+  const swrLoad = Math.sqrt(g2) >= 0.999999 ? 1e6 : (1 + Math.sqrt(g2)) / (1 - Math.sqrt(g2));
+  return { Z: [Zr, Zi], lossDb: -10 * Math.log10(Math.max(eff, 1e-12)), swrLine: swrLoad };
+}
+
+function swrRef(Z, R0) {
+  const [r, x] = Z;
+  const nr = r - R0, dr = r + R0;
+  const g = Math.sqrt((nr * nr + x * x) / (dr * dr + x * x));
+  return g >= 0.999999 ? 1e6 : (1 + g) / (1 - g);
+}
+
+
+// ---------- Tuner loss estimate ----------
+const R0T = 50;
+// Autotuner: series L with a shunt C switchable to either side (L-network).
+function lnetMatch(Z, f, t) {
+  const w = 2 * Math.PI * f, [R, X] = Z;
+  if (R <= 0) return { ok: false, eff: 0 };
+  let best = null;
+  const consider = (Lval, Cval, eff, side) => {
+    if (Lval < -1e-12 || Lval > t.Lmax || Cval > t.Cmax) return;
+    if (Cval < t.Cmin && Cval > 1e-14) return;   // stray capacitance floor
+    if (!best || eff > best.eff) best = { ok: true, eff, L: Lval, C: Cval, side };
+  };
+  // (a) shunt C across load, series L toward 50 ohm side: needs Re(Y) <= 1/50
+  const m2 = R * R + X * X, G = R / m2, B = -X / m2;
+  if (G <= 1 / R0T) {
+    const r = Math.sqrt(Math.max(0, G / R0T - G * G));
+    for (const Bp of [r, -r]) {
+      const B1 = Bp - B;                       // shunt susceptance (needs C: B1 >= 0)
+      const d = G * G + Bp * Bp, Xp = -Bp / d; // Z' = 50 + jXp
+      const X2 = -Xp;                          // series reactance (needs L: X2 >= 0)
+      if (B1 < -1e-9 || X2 < -1e-9) continue;
+      const L = X2 / w, rl = X2 / t.Q;
+      consider(L, B1 / w, R0T / (R0T + rl), 'antenna');
+    }
+  }
+  // (b) series L at load, shunt C on 50 ohm side: needs R <= 50
+  if (R <= R0T) {
+    const r = Math.sqrt(Math.max(0, R0T * R - R * R));
+    for (const Xp of [r, -r]) {
+      const X1 = Xp - X;                       // series (needs L)
+      const d = R * R + Xp * Xp, Bpp = -Xp / d;
+      const B2 = -Bpp;                         // shunt (needs C)
+      if (X1 < -1e-9 || B2 < -1e-9) continue;
+      const rl = X1 / t.Q;
+      consider(X1 / w, B2 / w, R / (R + rl), 'radio');
+    }
+  }
+  return best || { ok: false, eff: 0 };
+}
+
+// Loss in a well-built L-network tuner (inductor Q = 100) matching Z to 50 ohms, in dB.
+const IDEAL_TUNER = { Lmax: Infinity, Cmin: 0, Cmax: Infinity, Q: 100 };
+function tunerLossDb(Z, f) {
+  if (swrRef(Z, 50) <= 1.3) return 0;
+  const m = lnetMatch(Z, f, IDEAL_TUNER);
+  return m.ok ? -10 * Math.log10(m.eff) : 3;
+}
+// ---------- General wire solver ----------
+// Thin-wire method of moments for one bent wire (a polyline) with a delta-gap feed at one of its vertices.
+// Mixed-potential EFIE, Galerkin testing, triangle (rooftop) basis on every interior node.
+// The 1/R part of the kernel is integrated analytically along the source segment; the rest by Gauss quadrature.
+// Ground: image wire scaled by the normal-incidence Fresnel coefficient (same treatment as the straight solver).
+const MU0 = 4e-7 * Math.PI;
+const G4X = [-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526];
+const G4W = [0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538];
+
+// pts: [[x,y,z],...] metres; radii: radius per piece (pts.length-1); feedVertex: index of the fed vertex
+function wireZ(f, pts, radii, feedVertex, ground) {
+  const k = 2 * Math.PI * f / C0, lam = C0 / f, w = 2 * Math.PI * f;
+  let total = 0; for (let i = 0; i + 1 < pts.length; i++) total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1], pts[i + 1][2] - pts[i][2]);
+  const Dmax = Math.min(lam / 22, total / 26);
+  // ---- segments
+  const A = [], B = [], T = [], Ls = [], Ra = [];
+  let feedNode = -1;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const p = pts[i], q = pts[i + 1], len = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    if (len < 1e-9) continue;
+    if (i === feedVertex) feedNode = A.length - 1;          // node after the last segment of the previous piece
+    const n = Math.max(1, Math.ceil(len / Dmax)), t = [(q[0] - p[0]) / len, (q[1] - p[1]) / len, (q[2] - p[2]) / len], l = len / n;
+    for (let j = 0; j < n; j++) {
+      A.push([p[0] + t[0] * l * j, p[1] + t[1] * l * j, p[2] + t[2] * l * j]);
+      B.push([p[0] + t[0] * l * (j + 1), p[1] + t[1] * l * (j + 1), p[2] + t[2] * l * (j + 1)]);
+      T.push(t); Ls.push(l); Ra.push(radii[i]);
+    }
+  }
+  const Ns = A.length, Nb = Ns - 1;
+  if (feedNode < 0 || feedNode >= Nb) throw new Error('feed vertex must be an interior vertex');
+  const [gr, gi] = groundGamma(f, ground), hasImg = gr !== 0 || gi !== 0;
+  // ---- segment-pair moments: M00, M10, M01, M11 (complex), direct and image
+  const NM = Ns * Ns;
+  const mk = () => ({ r00: new Float64Array(NM), i00: new Float64Array(NM), r10: new Float64Array(NM), i10: new Float64Array(NM), r01: new Float64Array(NM), i01: new Float64Array(NM), r11: new Float64Array(NM), i11: new Float64Array(NM) });
+  const D = mk(), I = hasImg ? mk() : null;
+  const inv4pi = 1 / (4 * Math.PI);
+  function pair(M, idx, p, Aq, tq, lq, aq) {
+    // test segment p (outer), source segment q given by start Aq, direction tq, length lq
+    const lp = Ls[p], Ap = A[p], tp = T[p];
+    const cx = Ap[0] + tp[0] * lp / 2 - (Aq[0] + tq[0] * lq / 2), cy = Ap[1] + tp[1] * lp / 2 - (Aq[1] + tq[1] * lq / 2), cz = Ap[2] + tp[2] * lp / 2 - (Aq[2] + tq[2] * lq / 2);
+    const dist = Math.hypot(cx, cy, cz), near = dist < 2.5 * Math.max(lp, lq);
+    const GXo = near ? GX : G4X, GWo = near ? GW : G4W;
+    let s00r = 0, s00i = 0, s10r = 0, s10i = 0, s01r = 0, s01i = 0, s11r = 0, s11i = 0;
+    for (let a = 0; a < GXo.length; a++) {
+      const up = lp * (1 + GXo[a]) / 2, wp = GWo[a] * lp / 2, sp = up / lp;
+      const ox = Ap[0] + tp[0] * up, oy = Ap[1] + tp[1] * up, oz = Ap[2] + tp[2] * up;
+      let i0r = 0, i0i = 0, i1r = 0, i1i = 0;
+      if (near) {
+        // static part analytic: int du / R and int u du / R
+        const dx = ox - Aq[0], dy = oy - Aq[1], dz = oz - Aq[2];
+        const u0 = dx * tq[0] + dy * tq[1] + dz * tq[2];
+        const rho2 = Math.max(dx * dx + dy * dy + dz * dz - u0 * u0, 0) + aq * aq, rho = Math.sqrt(rho2);
+        const S0 = Math.asinh((lq - u0) / rho) + Math.asinh(u0 / rho);
+        const S1 = Math.sqrt((lq - u0) ** 2 + rho2) - Math.sqrt(u0 * u0 + rho2) + u0 * S0;
+        i0r += S0; i1r += S1 / lq;
+        // smooth part numeric: (e^{-jkR}-1)/R
+        for (let b = 0; b < 8; b++) {
+          const uq = lq * (1 + GX[b]) / 2, wq = GW[b] * lq / 2;
+          const ex = ox - Aq[0] - tq[0] * uq, ey = oy - Aq[1] - tq[1] * uq, ez = oz - Aq[2] - tq[2] * uq;
+          const R = Math.sqrt(ex * ex + ey * ey + ez * ez + aq * aq), kr = k * R;
+          let gr_, gi_;
+          if (kr < 1e-3) { gr_ = -kr * kr / 2 / R; gi_ = -k + kr * kr * k / 6; } else { gr_ = (Math.cos(kr) - 1) / R; gi_ = -Math.sin(kr) / R; }
+          i0r += wq * gr_; i0i += wq * gi_; i1r += wq * gr_ * uq / lq; i1i += wq * gi_ * uq / lq;
+        }
+      } else {
+        for (let b = 0; b < 4; b++) {
+          const uq = lq * (1 + G4X[b]) / 2, wq = G4W[b] * lq / 2;
+          const ex = ox - Aq[0] - tq[0] * uq, ey = oy - Aq[1] - tq[1] * uq, ez = oz - Aq[2] - tq[2] * uq;
+          const R = Math.sqrt(ex * ex + ey * ey + ez * ez + aq * aq), kr = k * R;
+          const gr_ = Math.cos(kr) / R, gi_ = -Math.sin(kr) / R;
+          i0r += wq * gr_; i0i += wq * gi_; i1r += wq * gr_ * uq / lq; i1i += wq * gi_ * uq / lq;
+        }
+      }
+      s00r += wp * i0r; s00i += wp * i0i; s01r += wp * i1r; s01i += wp * i1i;
+      s10r += wp * sp * i0r; s10i += wp * sp * i0i; s11r += wp * sp * i1r; s11i += wp * sp * i1i;
+    }
+    M.r00[idx] = s00r * inv4pi; M.i00[idx] = s00i * inv4pi; M.r10[idx] = s10r * inv4pi; M.i10[idx] = s10i * inv4pi;
+    M.r01[idx] = s01r * inv4pi; M.i01[idx] = s01i * inv4pi; M.r11[idx] = s11r * inv4pi; M.i11[idx] = s11i * inv4pi;
+  }
+  // The moments are symmetric: M(p,q) equals M(q,p) with the two shape moments swapped.
+  const mirror = (M, i, j) => { M.r00[j] = M.r00[i]; M.i00[j] = M.i00[i]; M.r11[j] = M.r11[i]; M.i11[j] = M.i11[i]; M.r10[j] = M.r01[i]; M.i10[j] = M.i01[i]; M.r01[j] = M.r10[i]; M.i01[j] = M.i10[i]; };
+  for (let p = 0; p < Ns; p++) for (let q = p; q < Ns; q++) {
+    pair(D, p * Ns + q, p, A[q], T[q], Ls[q], Ra[q]);
+    if (q > p) mirror(D, p * Ns + q, q * Ns + p);
+    if (hasImg) {
+      pair(I, p * Ns + q, p, [A[q][0], A[q][1], -A[q][2]], [T[q][0], T[q][1], -T[q][2]], Ls[q], Ra[q]);
+      if (q > p) mirror(I, p * Ns + q, q * Ns + p);
+    }
+  }
+  // ---- assemble basis matrix
+  const Zr = new Float64Array(Nb * Nb), Zi = new Float64Array(Nb * Nb);
+  const cA = w * MU0, cP = 1 / (w * EPS0);   // jωμ and 1/(jωε) = -j/(ωε)
+  // shape moment: x shape on p (0 = falling, 1 = rising), y on q
+  const mom = (M, idx, x, y) => {
+    const m00r = M.r00[idx], m00i = M.i00[idx], m10r = M.r10[idx], m10i = M.i10[idx], m01r = M.r01[idx], m01i = M.i01[idx], m11r = M.r11[idx], m11i = M.i11[idx];
+    if (x && y) return [m11r, m11i];
+    if (x && !y) return [m10r - m11r, m10i - m11i];
+    if (!x && y) return [m01r - m11r, m01i - m11i];
+    return [m00r - m10r - m01r + m11r, m00i - m10i - m01i + m11i];
+  };
+  for (let m = 0; m < Nb; m++) for (let n = 0; n < Nb; n++) {
+    let vr = 0, vi = 0, sr = 0, si = 0;   // vector (A) and scalar (phi) sums
+    for (const [p, x, dp] of [[m, 1, 1 / Ls[m]], [m + 1, 0, -1 / Ls[m + 1]]]) {
+      for (const [q, y, dq] of [[n, 1, 1 / Ls[n]], [n + 1, 0, -1 / Ls[n + 1]]]) {
+        const idx = p * Ns + q, tp = T[p], tq = T[q];
+        const dot = tp[0] * tq[0] + tp[1] * tq[1] + tp[2] * tq[2];
+        const [ar, ai] = mom(D, idx, x, y);
+        vr += dot * ar; vi += dot * ai;
+        sr += dp * dq * D.r00[idx]; si += dp * dq * D.i00[idx];
+        if (hasImg) {
+          const doti = tp[0] * tq[0] + tp[1] * tq[1] - tp[2] * tq[2];
+          const [br, bi] = mom(I, idx, x, y);
+          // multiply by Gamma
+          vr += doti * (gr * br - gi * bi); vi += doti * (gr * bi + gi * br);
+          const s0r = I.r00[idx], s0i = I.i00[idx];
+          sr += dp * dq * (gr * s0r - gi * s0i); si += dp * dq * (gr * s0i + gi * s0r);
+        }
+      }
+    }
+    // Z = j cA * V  + (-j cP) * S
+    Zr[m * Nb + n] = -cA * vi + cP * si;
+    Zi[m * Nb + n] = cA * vr - cP * sr;
+  }
+  const br = new Float64Array(Nb), bi = new Float64Array(Nb); br[feedNode] = 1;
+  const x = csolve(Zr, Zi, br, bi, Nb);
+  const Ir = x[0][feedNode], Ii = x[1][feedNode], den = Ir * Ir + Ii * Ii;
+  return [Ir / den, -Ii / den];
+}
+// ================= Data =================
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const BANDS = [
+  { n: '160', lo: 1.8, hi: 2.0 },
+  { n: '80', lo: 3.5, hi: 4.0, pts: 5 },
+  { n: '60', lo: 5.3305, hi: 5.4065 },
+  { n: '40', lo: 7.0, hi: 7.3 },
+  { n: '30', lo: 10.1, hi: 10.15 },
+  { n: '20', lo: 14.0, hi: 14.35 },
+  { n: '17', lo: 18.068, hi: 18.168 },
+  { n: '15', lo: 21.0, hi: 21.45 },
+  { n: '12', lo: 24.89, hi: 24.99 },
+  { n: '10', lo: 28.0, hi: 29.7, pts: 5 },
+];
+BANDS.forEach(b => {
+  const k = b.pts || 3;
+  b.freqs = Array.from({ length: k }, (_, j) => (b.lo + (b.hi - b.lo) * j / (k - 1)) * 1e6);
+  b.fc = (b.lo + b.hi) / 2 * 1e6;
+});
+const B80 = ['80', '60', '40', '30', '20', '17', '15', '12', '10'], B40 = ['40', '30', '20', '17', '15', '12', '10'], B20 = ['20', '17', '15', '12', '10'];
+const P4 = ['40', '20', '15', '10'];
+// matched loss dB/100 ft = k1*sqrt(fMHz) + k2*fMHz
+const LINES = [
+  { id: 'win450', name: '450 Ω window line', z0: 450, vf: 0.91, k1: 0.045, k2: 0.0012 },
+  { id: 'win300', name: '300 Ω window line', z0: 300, vf: 0.88, k1: 0.07, k2: 0.001 },
+  { id: 'tv300', name: '300 Ω flat twinlead', z0: 300, vf: 0.80, k1: 0.10, k2: 0.002 },
+  { id: 'ow600', name: '600 Ω open-wire line', z0: 600, vf: 0.97, k1: 0.02, k2: 0.0005 },
+  { id: 'rg8x', name: 'RG-8X coax', z0: 50, vf: 0.78, k1: 0.291, k2: 0.00787 },
+  { id: 'rg58', name: 'RG-58 coax', z0: 50, vf: 0.66, k1: 0.33, k2: 0.0068 },
+  { id: 'rg213', name: 'RG-213 coax', z0: 50, vf: 0.66, k1: 0.185, k2: 0.0015 },
+  { id: 'lmr400', name: 'LMR-400 coax', z0: 50, vf: 0.85, k1: 0.1226, k2: 0.00025 },
+  { id: 'custom', name: 'Custom line…', z0: 500, vf: 0.95, k1: 0.03, k2: 0 },
+];
+const lineById = id => LINES.find(L => L.id === id);
+const lineLoss = (L, f) => { const m = f / 1e6; return L.k1 * Math.sqrt(m) + L.k2 * m; };
+// Balun core loss as a shunt resistance and magnetizing inductance across the balun's antenna side.
+const BLOSS = { ideal: null, low: { Rp: 4000, Lm: 80e-6 }, typical: { Rp: 1500, Lm: 30e-6 }, lossy: { Rp: 800, Lm: 20e-6 } };
+const TCLASSES = [{ max: 3, name: 'Rig ATU' }, { max: 10, name: 'Autotuner' }, { max: 32, name: 'Manual' }];
+const RATIOS = [1, 4, 6];
+const WHIP_R0 = 0.005, WHIP_R1 = 0.0015, TAIL_R = 0.0005;
+
+// Presets. Lengths in feet. legs: center (t) or off-center (a, b).
+const PRESETS = [
+  { group: 'Ladder-line doublets', items: [
+    { id: 'd44', name: '44 ft doublet', t: 44, ht: 35, flen: 52, ratio: 4, bands: B40, prio: P4, note: 'Short all-band doublet. Works best from 30 m up; 40 m tunes but with high loss.' },
+    { id: 'd66', name: '66 ft doublet', t: 66, ht: 35, flen: 45, ratio: 4, bands: B40, prio: P4, note: 'Half-wave on 40 m. Good 40–10 m antenna with any tuner.' },
+    { id: 'd88', name: '88 ft doublet', t: 88, ht: 40, flen: 74, ratio: 4, bands: B80, prio: P4, note: 'The classic 80–10 m doublet.' },
+    { id: 'd102', name: '102 ft doublet', t: 102, ht: 40, flen: 60, ratio: 4, bands: B80, prio: P4, note: 'G5RV-length top fed with ladder line all the way to the tuner.' },
+    { id: 'd135', name: '135 ft doublet', t: 135, ht: 40, flen: 52.5, ratio: 4, bands: ['160', ...B80], prio: ['80', ...P4], note: 'Half-wave on 80 m; the W4RNL all-band doublet length.' },
+    { id: 'v88', name: '88 ft inverted-V doublet', t: 88, ht: 40, droop: 30, flen: 74, ratio: 4, bands: B80, prio: P4, note: 'One center support, legs sloping down 30°.' },
+    { id: 'v44', name: '44 ft inverted-V (portable)', t: 44, ht: 30, droop: 40, flen: 33, ratio: 4, bands: B40, prio: P4, note: 'Single-mast portable doublet.' },
+  ] },
+  { group: 'Classic designs', items: [
+    { id: 'g5rv', name: 'G5RV (102 ft + 34 ft line + coax)', t: 102, ht: 40, flen: 34, ratio: 1, clen: 50, bands: B80, prio: P4, note: '102 ft top, 34 ft of 450 Ω line, then coax to the tuner through a 1:1 choke.' },
+    { id: 'g5rvj', name: 'G5RV Junior (51 ft + 17 ft line + coax)', t: 51, ht: 35, flen: 17, ratio: 1, clen: 50, bands: B40, prio: P4, note: 'Half-size G5RV for 40–10 m.' },
+    { id: 'zs6bkw', name: 'ZS6BKW (93 ft + 39.5 ft line + coax)', t: 93, ht: 40, flen: 39.5, ratio: 1, clen: 50, bands: B80, prio: P4, note: 'Optimized G5RV: low SWR on several bands without a tuner.' },
+  ] },
+  { group: 'Coax-fed', items: [
+    { id: 'dip40', name: '40 m dipole on coax', t: 66, ht: 35, ftype: 'rg8x', flen: 50, ratio: 1, bloc: 'feed', bands: ['40', '15'], prio: ['40'], note: 'Resonant dipole with a 1:1 choke at the feed point. Also works on 15 m.' },
+    { id: 'dip20', name: '20 m dipole on coax', t: 34, ht: 30, ftype: 'rg8x', flen: 50, ratio: 1, bloc: 'feed', bands: ['20'], prio: ['20'], note: 'Resonant 20 m dipole with a 1:1 choke at the feed point.' },
+    { id: 'ocf135', name: 'OCF / Windom 135 ft (4:1 at feed)', a: 45, b: 90, ht: 35, ftype: 'rg8x', flen: 70, ratio: 4, bloc: 'feed', bands: B80, prio: ['80', ...P4], note: '33/67 split with a 4:1 balun at the feed point and coax down.' },
+    { id: 'ocf67', name: 'OCF / Windom 67 ft (4:1 at feed)', a: 22, b: 45, ht: 30, ftype: 'rg8x', flen: 50, ratio: 4, bloc: 'feed', bands: B40, prio: P4, note: 'Half-size Windom for 40–10 m.' },
+  ] },
+  { group: 'Portable whips', items: [
+    { id: 'whip', name: 'OCF whip dipole, 12 + 20 ft', a: 12, b: 17, tailB: 3, tailAngB: 90, whip: true, ht: 28, ground: '13,0.002', flen: 32.8, ratio: 4, bloss: 'lossy', bands: B40, prio: P4, aMax: 17, bMax: 17, note: 'Two 17 ft whips: one collapsed to 12 ft, the other full with 3 ft of wire hanging from the tip. 10 m of 450 Ω line to a 4:1. Balun set to Lossy, which matches an autotuner finding a match on 40–10 m with this setup.' },
+    { id: 'whip40', name: 'Whip dipole + 40 ft wire for 40 m', a: 17, b: 17, tailA: 3, tailAngA: 90, tailB: 40, tailAngB: 45, whip: true, ht: 28, ground: '13,0.002', flen: 32.8, ratio: 4, bands: ['40', '30', '20'], prio: ['40'], aMax: 17, bMax: 17, note: 'Both 17 ft whips full, 3 ft hanging on one side, a 40 ft wire sloped to a stake on the other.' },
+    { id: 'whip34', name: 'Center-fed whip dipole, 2 × 17 ft', t: 34, whip: true, ht: 25, ground: '13,0.002', flen: 32.8, ratio: 4, bands: B20, prio: ['20', '15', '10'], note: 'Two 17 ft whips fully extended, center-fed with ladder line.' },
+  ] },
+];
+const PRESET_BY_ID = Object.fromEntries(PRESETS.flatMap(g => g.items).map(p => [p.id, p]));
+
+// ================= Units =================
+let UNIT = 'ft';
+const toDisp = ft => UNIT === 'ft' ? ft : ft * FT;
+const fromDisp = v => UNIT === 'ft' ? v : v / FT;
+const roundDisp = v => UNIT === 'ft' ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
+function fmtL(ft, d) {
+  const v = toDisp(ft);
+  const dd = d ?? (UNIT === 'ft' ? (Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1) : 2);
+  return v.toFixed(dd) + (UNIT === 'ft' ? ' ft' : ' m');
+}
+const getLen = id => fromDisp(+$(id).value || 0);
+const setLen = (id, ft) => { $(id).value = roundDisp(toDisp(ft)); };
+function setUnit(u) {
+  if (u === UNIT) return;
+  const vals = [...document.querySelectorAll('[data-len]')].map(el => [el, fromDisp(+el.value || 0)]);
+  UNIT = u;
+  vals.forEach(([el, ft]) => { el.value = roundDisp(toDisp(ft)); });
+  document.querySelectorAll('.u').forEach(s => s.textContent = u);
+  $('uft').setAttribute('aria-pressed', u === 'ft'); $('um').setAttribute('aria-pressed', u === 'm');
+  schedule(true);
+}
+document.querySelectorAll('[data-len]').forEach(el => el.step = 'any');
+
+// ================= Controls =================
+PRESETS.forEach(g => {
+  const og = document.createElement('optgroup'); og.label = g.group;
+  g.items.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; og.appendChild(o); });
+  $('preset').appendChild(og);
+});
+{ const o = document.createElement('option'); o.value = 'custom'; o.textContent = 'Your own design'; $('preset').prepend(o); }
+LINES.forEach(L => { const o = document.createElement('option'); o.value = L.id; o.textContent = L.name; $('ftype').appendChild(o); });
+BANDS.forEach(b => {
+  const l = document.createElement('label'); l.className = 'chip';
+  l.innerHTML = `<input type="checkbox" id="on${b.n}"><span>${b.n} m</span>`;
+  $('bandChips').appendChild(l);
+  const p = document.createElement('label'); p.className = 'chip prio';
+  p.innerHTML = `<input type="checkbox" id="pr${b.n}"><span>★ ${b.n}</span>`;
+  $('prioChips').appendChild(p);
+  p.querySelector('input').addEventListener('change', ev => { if (ev.target.checked) $('on' + b.n).checked = true; markCustom(); schedule(); });
+  l.querySelector('input').addEventListener('change', ev => { if (!ev.target.checked) $('pr' + b.n).checked = false; markCustom(); schedule(); });
+});
+let MODE = 'center', RATIO = 4;
+function setMode(m) {
+  MODE = m;
+  $('mCenter').setAttribute('aria-pressed', m === 'center'); $('mOcf').setAttribute('aria-pressed', m === 'ocf');
+  $('centerFields').hidden = m !== 'center'; $('ocfFields').hidden = m !== 'ocf';
+  $('fCenter').hidden = m !== 'center'; $('fOcf').hidden = m !== 'ocf'; $('ocfTryField').hidden = m !== 'center';
+}
+function setRatio(r) { RATIO = r; document.querySelectorAll('[data-ratio]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ratio === r)); }
+
+function readLine() {
+  const L = lineById($('ftype').value);
+  if (L.id !== 'custom') return L;
+  const z0 = Math.min(1000, Math.max(25, +$('cz0').value || 500)), l10 = Math.max(0, +$('closs').value || 0.1);
+  return { ...L, z0, k1: l10 / Math.sqrt(10), k2: 0, name: `${Math.round(z0)} Ω line` };
+}
+function readState() {
+  const g = $('ground').value;
+  const ground = g === 'free' ? { type: 'free' } : (() => { const [er, s] = g.split(',').map(Number); return { type: 'real', er, sigma: s }; })();
+  const line = readLine();
+  let a, b;
+  if (MODE === 'center') { const t = Math.max(3, getLen('tlen') || 88); a = b = t / 2; }
+  else { a = Math.max(1, getLen('legA') || 12); b = Math.max(1, getLen('legB') || 20); }
+  const clen = Math.max(0, getLen('clen'));
+  const whip = $('wire').value === 'whip';
+  const bands = BANDS.filter(x => $('on' + x.n).checked).map(x => ({ ...x, prio: $('pr' + x.n).checked }));
+  const geo = {
+    a, b, ht: Math.max(2, getLen('ht') || 30), droop: +$('droop').value || 0, whip,
+    radius: whip ? 0.0032 : (+$('wire').value) / 2000,
+    tailA: Math.max(0, getLen('tailA')), tailB: Math.max(0, getLen('tailB')), tailAngA: +$('tailAngA').value, tailAngB: +$('tailAngB').value,
+  };
+  return {
+    mode: MODE, geo, ground, line,
+    flen: Math.max(0.5, getLen('flen') || 50), vf: Math.min(1, Math.max(0.4, +$('fvf').value || line.vf)),
+    ratio: RATIO, bloc: $('bloc').value, bloss: BLOSS[$('bloss').value],
+    coax: clen > 0 ? { line: lineById($('ctype').value), len: clen } : null,
+    tmax: +$('tuner').value, pwr: Math.max(1, +$('pwr').value || 100), bands,
+  };
+}
+
+// ================= Geometry =================
+// Antenna along the Y axis (broadside along X), feed point at y = 0. Lengths in feet in, metres out.
+function buildGeom(g) {
+  const H = g.ht * FT;
+  function leg(len, tail, tailAng, side) {
+    const pts = [], radii = [], d = g.droop * Math.PI / 180, L = len * FT;
+    const dir = [0, side * Math.cos(d), -Math.sin(d)], n = g.whip ? 5 : 1;
+    for (let i = 1; i <= n; i++) {
+      pts.push([0, dir[1] * L * i / n, H + dir[2] * L * i / n]);
+      radii.push(g.whip ? WHIP_R0 + (WHIP_R1 - WHIP_R0) * (i - 0.5) / n : g.radius);
+    }
+    if (tail > 0) {
+      const ta = tailAng * Math.PI / 180, tl = tail * FT, tip = pts[pts.length - 1];
+      pts.push([0, tip[1] + side * Math.cos(ta) * tl, tip[2] - Math.sin(ta) * tl]);
+      radii.push(g.whip ? TAIL_R : g.radius);
+    }
+    return { pts, radii };
+  }
+  const A = leg(g.a, g.tailA, g.tailAngA, -1), B = leg(g.b, g.tailB, g.tailAngB, 1);
+  return { pts: [...A.pts.slice().reverse(), [0, 0, H], ...B.pts], radii: [...A.radii.slice().reverse(), ...B.radii], feed: A.pts.length };
+}
+const isSimple = g => !g.whip && g.droop === 0 && !(g.tailA > 0) && !(g.tailB > 0);
+const geoKey = (g, ground) => [g.a.toFixed(3), g.b.toFixed(3), g.ht, g.droop, g.whip ? 'w' : g.radius, g.tailA, g.tailAngA, g.tailB, g.tailAngB, ground.type, ground.er, ground.sigma].join('|');
+
+// ================= Physics chain =================
+const zCache = new Map();
+function antZ(f, g, ground) {
+  const key = f + '|' + geoKey(g, ground);
+  let z = zCache.get(key);
+  if (!z) {
+    if (isSimple(g)) z = ocfZ(f, g.a * FT, g.b * FT, g.radius, g.ht * FT, ground);
+    else { const G = buildGeom(g); z = wireZ(f, G.pts, G.radii, G.feed, ground); }
+    zCache.set(key, z); if (zCache.size > 150000) zCache.clear();
+  }
+  return z;
+}
+// Fast stand-in used to pre-rank finder candidates: same legs, straight and flat, uniform radius.
+function antZfast(f, g, ground) {
+  const flat = { ...g, whip: false, droop: 0, tailA: 0, tailB: 0, radius: g.whip ? 0.0032 : g.radius, a: g.a + g.tailA * 0.75, b: g.b + g.tailB * 0.75 };
+  return antZ(f, flat, ground);
+}
+function cdiv(a, b) { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; }
+// Balun core loss: returns the impedance with the shunt in place, and the share of power that gets past it.
+function balunShunt(z, f, bl) {
+  if (!bl) return { z, frac: 1 };
+  const y = cdiv([1, 0], z), gp = 1 / bl.Rp, bm = -1 / (2 * Math.PI * f * bl.Lm);
+  const yt = [y[0] + gp, y[1] + bm];
+  return { z: cdiv([1, 0], yt), frac: Math.max(y[0], 1e-12) / (Math.max(y[0], 1e-12) + gp) };
+}
+// antenna -> (balun at feed) -> feedline -> (balun at shack) -> coax -> tuner
+function chain(za, f, s, flen, ratio) {
+  const L = s.line, out = { zBal: null, lineDb: 0, balDb: 0, coaxDb: 0, swrLine: 1 };
+  let z = za;
+  if (s.bloc === 'feed') {
+    out.zBal = za; const sh = balunShunt(za, f, s.bloss); out.balDb = -10 * Math.log10(sh.frac);
+    z = [sh.z[0] / ratio, sh.z[1] / ratio];
+    const r1 = lineXform(z, L.z0, flen * FT, s.vf, lineLoss(L, f), f); z = r1.Z; out.lineDb = r1.lossDb; out.swrLine = r1.swrLine;
+  } else {
+    const r1 = lineXform(z, L.z0, flen * FT, s.vf, lineLoss(L, f), f); out.lineDb = r1.lossDb; out.swrLine = r1.swrLine;
+    out.zBal = r1.Z; const sh = balunShunt(r1.Z, f, s.bloss); out.balDb = -10 * Math.log10(sh.frac);
+    z = [sh.z[0] / ratio, sh.z[1] / ratio];
+  }
+  if (s.coax) { const r2 = lineXform(z, 50, s.coax.len * FT, s.coax.line.vf, lineLoss(s.coax.line, f), f); z = r2.Z; out.coaxDb = r2.lossDb; }
+  out.zt = z; out.loss = out.lineDb + out.balDb + out.coaxDb;
+  return out;
+}
+function evalBand(band, zs, s, flen, ratio, withTuner = true) {
+  let worst = 0, loss = 0, tl = 0, bal = 0, line = 0;
+  band.freqs.forEach((f, i) => {
+    const c = chain(zs[i], f, s, flen, ratio), sw = swrRef(c.zt, 50);
+    if (sw > worst) worst = sw;
+    if (c.loss > loss) { loss = c.loss; bal = c.balDb; line = c.lineDb + c.coaxDb; }
+    if (withTuner) { const t = tunerLossDb(c.zt, f); if (t > tl) tl = t; }
+  });
+  return { worst, loss, tl, bal, line, total: loss + tl };
+}
+const fswr = v => v >= 99 ? '>99:1' : v.toFixed(v < 10 ? 1 : 0) + ':1';
+const fz = z => { const f = v => Math.abs(v) < 100 ? Math.abs(v).toFixed(1) : Math.round(Math.abs(v)).toLocaleString(); return `${f(z[0])} ${z[1] < 0 ? '−' : '+'} j${f(z[1])}`; };
+const fdb = d => d < 0.05 ? '0.0 dB' : d.toFixed(d < 10 ? 1 : 0) + ' dB';
+
+// ================= Colors =================
+let C = {};
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  ['ok', 'mid', 'warn', 'bad', 'off', 'ink', 'muted', 'line', 'accent', 'accent-soft', 'panel', 'sunk', 'copper', 'sky', 'mono'].forEach(k => C[k] = cs.getPropertyValue('--' + k).trim());
+}
+const statusColor = (w, tmax) => w <= 3 ? C.ok : w <= tmax ? C.mid : w <= 32 ? C.warn : C.bad;
+const statusClass = (w, tmax) => w <= tmax ? 'ok' : w <= 32 ? 'warn' : 'bad';
+
+// ================= Main compute =================
+let S, ZS, EV = {}, mapData, timer, sweepJob = 0;
+function schedule(now) { clearTimeout(timer); $('busy').hidden = false; timer = setTimeout(computeAll, now ? 0 : 160); }
+function computeAll() {
+  S = readState();
+  ZS = S.bands.map(b => b.freqs.map(f => antZ(f, S.geo, S.ground)));
+  EV = {};
+  for (const r of RATIOS) EV[r] = S.bands.map((b, i) => evalBand(b, ZS[i], S, S.flen, r));
+  const g = S.geo;
+  $('legHint').textContent = S.mode === 'center' ? `${fmtL(g.a, UNIT === 'ft' ? 1 : 2)} per leg` : `${fmtL(g.a + g.b, UNIT === 'ft' ? 1 : 2)} of element · feed ${Math.round(g.a / (g.a + g.b) * 100)}% from one end`;
+  $('htLbl').firstChild.textContent = g.droop ? 'Apex height, ' : 'Feed point height, ';
+  $('customLine').hidden = $('ftype').value !== 'custom';
+  $('tailSum').textContent = (g.tailA || g.tailB) ? `${g.tailA ? fmtL(g.tailA) : '–'} / ${g.tailB ? fmtL(g.tailB) : '–'}` : 'none';
+  renderWarnings(); renderDiagram(); renderVerdict(); renderBoard(); renderJumpers(); renderMap(); renderCut(); renderTable(); save();
+  renderSWR(true); startSweep();
+  $('busy').hidden = true;
+}
+function renderWarnings() {
+  const G = buildGeom(S.geo), low = Math.min(...G.pts.map(p => p[2])), w = [];
+  if (low < 0.3) w.push(`An end wire reaches the ground (lowest point ${fmtL(Math.max(0, low / FT))}). Raise the antenna or shorten that wire.`);
+  else if (low < 1.2 && (S.geo.tailA || S.geo.tailB || S.geo.droop)) w.push(`The lowest point is only ${fmtL(low / FT)} above ground; results there are less certain.`);
+  if (S.line.z0 === 50 && S.bloc === 'shack') w.push('Coax as the main feedline with the balun at the shack end: the coax runs at high SWR. For coax feed, set the balun at the antenna feed point.');
+  $('warnbar').hidden = !w.length; $('warnbar').textContent = w.join(' ');
+}
+function counts(ev, bands, tmax) {
+  let ok = 0, pok = 0, pn = 0, loss = 0, nOk = 0;
+  ev.forEach((e, i) => { const m = e.worst <= tmax; if (m) { ok++; loss += e.total; nOk++; } if (bands[i].prio) { pn++; if (m) pok++; } });
+  return { ok, pok, pn, n: ev.length, loss: nOk ? loss / nOk : 0 };
+}
+function tunerName() { return $('tuner').selectedOptions[0].textContent.replace(/ \(.*/, '').toLowerCase(); }
+function renderVerdict() {
+  const ev = EV[S.ratio], c = counts(ev, S.bands, S.tmax), tn = tunerName();
+  if (c.pn) { $('vBig').innerHTML = `${c.pok}<small> / ${c.pn}</small>`; $('vBigLbl').textContent = '★ priority bands your tuner can match'; }
+  else { $('vBig').innerHTML = c.n ? `${c.ok}<small> / ${c.n}</small>` : '–'; $('vBigLbl').textContent = 'bands your tuner can match'; }
+  $('vAll').textContent = c.n ? `${c.ok} of ${c.n}` : '–';
+  $('vLoss').textContent = c.ok ? fdb(c.loss) : '–';
+  const miss = S.bands.filter((b, i) => ev[i].worst > S.tmax);
+  const lossy = S.bands.filter((b, i) => ev[i].worst <= S.tmax && ev[i].total > 6).map(b => b.n + ' m');
+  const missP = miss.filter(b => b.prio).map(b => b.n + ' m'), missO = miss.filter(b => !b.prio).map(b => b.n + ' m');
+  let t;
+  if (!c.n) t = 'Pick at least one band.';
+  else if (!miss.length) t = `<strong>Every selected band tunes</strong> with your ${tn}.`;
+  else if (!missP.length) t = `<strong>All ★ bands tune</strong> with your ${tn}. Out of range: ${missO.join(', ')}.`;
+  else t = `<strong>${missP.join(', ')}</strong> ${missP.length > 1 ? 'are' : 'is'} out of range for your ${tn}${missO.length ? `, plus ${missO.join(', ')}` : ''}. Try another balun, a jumper or the design finder.`;
+  if (lossy.length) t += ` <strong>${lossy.join(', ')}</strong> tune${lossy.length > 1 ? '' : 's'} but lose${lossy.length > 1 ? '' : 's'} over 6 dB, mostly as heat.`;
+  $('vText').innerHTML = t;
+  const cmp = $('compare'); cmp.innerHTML = '';
+  const ks = RATIOS.map(r => ({ r, k: counts(EV[r], S.bands, S.tmax) }));
+  ks.forEach(({ r, k }) => {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'cmpbtn'; btn.setAttribute('aria-pressed', r === S.ratio);
+    btn.innerHTML = `<b>${r}:1 balun</b><span>${k.pn ? `★ ${k.pok}/${k.pn} · ` : ''}${k.ok}/${k.n} bands · ${k.ok ? fdb(k.loss) : '–'} avg${r === S.ratio ? ' · in use' : ''}</span>`;
+    btn.addEventListener('click', () => { setRatio(r); markCustom(); schedule(true); });
+    cmp.appendChild(btn);
+  });
+  const best = ks.slice().sort((x, y) => (y.k.pok - x.k.pok) || (y.k.ok - x.k.ok) || (x.k.loss - y.k.loss))[0];
+  const note = document.createElement('p'); note.className = 'vtext'; note.style.alignSelf = 'center';
+  note.textContent = best.r === S.ratio ? `The ${S.ratio}:1 is the best ratio for this design.` : `A ${best.r}:1 balun covers more for this design.`;
+  cmp.appendChild(note);
+}
+function renderBoard() {
+  const bd = $('board'); bd.innerHTML = '';
+  S.bands.forEach((b, i) => {
+    const e = EV[S.ratio][i], cls = statusClass(e.worst, S.tmax);
+    const t = document.createElement('div'); t.className = 'tile ' + cls;
+    const pills = TCLASSES.map(tc => `<i class="${e.worst <= tc.max ? 'y' : ''} ${tc.max === S.tmax ? 'me' : ''}" title="${tc.name} (${tc.max}:1)">${e.worst <= tc.max ? '✓' : '✕'} ${tc.name}</i>`).join('');
+    const where = e.bal > e.line && e.bal > 1 ? ' (mostly balun)' : e.line > 1 ? ' (mostly feedline)' : '';
+    const ms = MEAS ? measWorst(b) : null;
+    t.innerHTML = `<div class="hd"><span class="bn">${b.prio ? '★' : ''}${b.n} m</span><span class="sw">${fswr(e.worst)}</span></div>
+      <span class="fr">${b.lo.toFixed(3)}–${b.hi.toFixed(3)} MHz</span>
+      <div class="tuners">${pills}</div>
+      <span class="ls">${e.worst <= S.tmax ? `Loss <b>${fdb(e.total)}</b>${where}` : e.worst <= S.tmax * 1.6 ? `Borderline: needs about ${Math.ceil(e.worst)}:1. Many autotuners reach a bit past their rating.` : `Needs about ${Math.ceil(Math.min(e.worst, 999))}:1 tuner range`}</span>
+      ${ms ? `<span class="ms">Measured ${fswr(ms)}</span>` : ''}`;
+    bd.appendChild(t);
+  });
+}
+
+// ================= Jumper helper =================
+function scoreOf(ev, bands, tmax) {
+  let ok = 0, pok = 0, pen = 0, loss = 0, pworst = 0, worst = 0;
+  ev.forEach((e, i) => {
+    const p = bands[i].prio;
+    if (e.worst <= tmax) { ok++; if (p) pok++; }
+    pen += (p ? 3 : 1) * 20 * Math.log10(Math.min(e.worst, 1e4)); loss += e.loss;
+    worst = Math.max(worst, e.worst); if (p) pworst = Math.max(pworst, e.worst);
+  });
+  return { ok, pok, pworst, worst, avgLoss: ev.length ? loss / ev.length : 0, score: 1e5 * pok + 1e3 * ok - pen - 10 * loss };
+}
+function renderJumpers() {
+  const box = $('jumpers'); box.innerHTML = '';
+  if (!S.bands.length) return;
+  const base = scoreOf(EV[S.ratio], S.bands, S.tmax);
+  const st = UNIT === 'ft' ? 0.5 : 0.1 / FT, maxJ = 40;
+  const list = [];
+  for (let j = st; j <= maxJ + 1e-9; j += st) {
+    const ev = S.bands.map((b, i) => evalBand(b, ZS[i], S, S.flen + j, S.ratio, false));
+    list.push({ j: +j.toFixed(3), ev, ...scoreOf(ev, S.bands, S.tmax) });
+  }
+  list.sort((p, q) => q.score - p.score);
+  const picked = [];
+  for (const r of list) {
+    if (r.score <= base.score + 1) continue;
+    if (picked.every(o => Math.abs(o.j - r.j) > 2.5)) picked.push(r);
+    if (picked.length >= 3) break;
+  }
+  $('jumpCard').hidden = false;
+  if (!picked.length) { box.innerHTML = `<p class="sub" style="margin:0">${base.ok === S.bands.length ? 'Every selected band already tunes. No jumper needed.' : 'No jumper up to ' + fmtL(maxJ) + ' improves this setup. Try the other balun ratios or the design finder.'}</p>`; return; }
+  const pn = S.bands.filter(b => b.prio).length;
+  picked.forEach(r => {
+    const fixed = S.bands.filter((b, i) => EV[S.ratio][i].worst > S.tmax && r.ev[i].worst <= S.tmax).map(b => b.n);
+    const broke = S.bands.filter((b, i) => EV[S.ratio][i].worst <= S.tmax && r.ev[i].worst > S.tmax).map(b => b.n);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'res';
+    btn.innerHTML = `<span class="rk">+</span>
+      <span class="spec">${fmtL(r.j, UNIT === 'ft' ? 1 : 2)} jumper<small>total line ${fmtL(S.flen + r.j)}</small></span>
+      <span class="meta">${pn ? `★ ${r.pok}/${pn} · ` : ''}${r.ok}/${S.bands.length} bands · worst ${fswr(r.worst)} · avg loss ${fdb(r.avgLoss)}${fixed.length ? ` · fixes ${fixed.join(', ')} m` : ''}${broke.length ? ` · loses ${broke.join(', ')} m` : ''}</span>
+      <span class="bands">${chipsHtml(r.ev, S)}</span>`;
+    btn.addEventListener('click', () => { setLen('flen', S.flen + r.j); markCustom(); schedule(true); });
+    box.appendChild(btn);
+  });
+}
+function chipsHtml(ev, s) {
+  return s.bands.map((b, j) => `<em style="background:${statusColor(ev[j].worst, s.tmax)};${b.prio ? 'outline:1.5px solid var(--ink);' : ''}${ev[j].worst > 3 && ev[j].worst <= s.tmax ? 'color:var(--ink)' : ''}" title="${b.n} m: ${fswr(ev[j].worst)}">${b.n}</em>`).join('');
+}
+
+// ================= Diagram =================
+function renderDiagram() {
+  const G = buildGeom(S.geo), W = 820, H = 340, gy = 306, top = 58, mx = 70;
+  const ys = G.pts.map(p => p[1]), zs = G.pts.map(p => p[2]);
+  const ymin = Math.min(...ys), ymax = Math.max(...ys), zmax = Math.max(...zs);
+  const sc = Math.min((W - 2 * mx) / Math.max(ymax - ymin, 1), (gy - top) / Math.max(zmax, 1));
+  const cx = W / 2 - (ymin + ymax) / 2 * sc;
+  const X = y => cx + y * sc, Y = z => gy - z * sc;
+  const fx = X(0), fyy = Y(S.geo.ht * FT), ladder = S.line.z0 !== 50, whip = S.geo.whip;
+  const mono = 'font-family="var(--mono)"';
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Side view of the antenna drawn to scale">
+  <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="var(--line)" stroke-width="2"/></pattern>
+  <marker id="arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L9 5 L0 9z" fill="var(--muted)"/></marker></defs>
+  <rect x="0" y="${gy}" width="${W}" height="${H - gy}" fill="url(#hatch)"/><line x1="0" y1="${gy}" x2="${W}" y2="${gy}" stroke="var(--muted)" stroke-width="1.5"/>`;
+  // supports: mast at the feed; end poles for flat wire antennas
+  s += `<line x1="${fx}" y1="${gy}" x2="${fx}" y2="${fyy + 9}" stroke="var(--muted)" stroke-width="${whip ? 5 : 3}" stroke-linecap="round"/>`;
+  if (!whip && S.geo.droop === 0) {
+    [G.pts[0], G.pts[G.pts.length - 1]].forEach(p => { if (p[2] > 1) s += `<line x1="${X(p[1]) + (p[1] < 0 ? -10 : 10)}" y1="${gy}" x2="${X(p[1]) + (p[1] < 0 ? -10 : 10)}" y2="${Y(p[2]) - 6}" stroke="var(--off)" stroke-width="3" stroke-linecap="round"/>`; });
+  }
+  // element
+  for (let i = 0; i + 1 < G.pts.length; i++) {
+    const p = G.pts[i], q = G.pts[i + 1], r = G.radii[i];
+    const w = r >= 0.0015 && whip ? 2 + (r - 0.0015) / (0.005 - 0.0015) * 3.5 : (r < 0.001 && whip ? 1.6 : 2.6);
+    s += `<line x1="${X(p[1]).toFixed(1)}" y1="${Y(p[2]).toFixed(1)}" x2="${X(q[1]).toFixed(1)}" y2="${Y(q[2]).toFixed(1)}" stroke="${r < 0.001 && whip ? 'var(--ink)' : 'var(--copper)'}" stroke-width="${w.toFixed(1)}" stroke-linecap="round"/>`;
+  }
+  // end stakes for sloped tails
+  [[G.pts[0], S.geo.tailA, S.geo.tailAngA], [G.pts[G.pts.length - 1], S.geo.tailB, S.geo.tailAngB]].forEach(([p, tl, ang]) => {
+    if (tl > 0 && ang === 45) s += `<line x1="${X(p[1])}" y1="${Y(p[2])}" x2="${X(p[1]) + (p[1] < 0 ? -1 : 1) * Math.min(p[2] * sc, 40)}" y2="${gy}" stroke="var(--muted)" stroke-dasharray="3 3"/>`;
+  });
+  s += `<rect x="${fx - 9}" y="${fyy - 7}" width="18" height="14" rx="3" fill="var(--panel)" stroke="var(--ink)" stroke-width="1.5"/>`;
+  // labels: leg lengths along each leg
+  const legLabel = (len, sideSign) => {
+    const d = S.geo.droop * Math.PI / 180, L = len * FT * 0.5;
+    const yy = sideSign * Math.cos(d) * L, zz = S.geo.ht * FT - Math.sin(d) * L;
+    return `<text x="${X(yy)}" y="${Y(zz) - 12}" text-anchor="middle" ${mono} font-size="15" font-weight="600" fill="var(--ink)">${fmtL(len)}</text>`;
+  };
+  s += legLabel(S.geo.a, -1) + legLabel(S.geo.b, 1);
+  [[S.geo.tailA, -1], [S.geo.tailB, 1]].forEach(([tl, sg]) => {
+    if (!(tl > 0)) return;
+    const end = sg < 0 ? G.pts[0] : G.pts[G.pts.length - 1], prev = sg < 0 ? G.pts[1] : G.pts[G.pts.length - 2];
+    const mx_ = X((end[1] + prev[1]) / 2), my = Y((end[2] + prev[2]) / 2);
+    s += `<text x="${mx_ + sg * 8}" y="${my + 4}" text-anchor="${sg < 0 ? 'end' : 'start'}" ${mono} font-size="13" fill="var(--muted)">+${fmtL(tl)} wire</text>`;
+  });
+  s += `<text x="${W / 2}" y="20" text-anchor="middle" font-family="var(--body)" font-size="13" fill="var(--muted)">${fmtL(S.geo.a + S.geo.b + (S.geo.tailA || 0) + (S.geo.tailB || 0))} of ${whip ? 'whip and wire' : 'wire'} · ${S.mode === 'center' ? 'center-fed' : 'off-center-fed'}${S.geo.droop ? ` · inverted-V, legs ${S.geo.droop}° down` : ''} · drawn to scale</text>`;
+  // height
+  s += `<line x1="${fx - 16}" y1="${gy}" x2="${fx - 16}" y2="${fyy + 8}" stroke="var(--muted)" marker-start="url(#arr)" marker-end="url(#arr)"/>
+    <text x="${fx - 22}" y="${(gy + fyy) / 2 + 4}" text-anchor="end" ${mono} font-size="14" font-weight="600" fill="var(--ink)">${fmtL(S.geo.ht)}</text>`;
+  // feedline and shack
+  const shW = 170, shX = W - 16 - shW, shY = gy - 62, fdy = gy - 22, lx = fx + 7;
+  const path = `M${lx} ${fyy + 7} L${lx} ${fdy - 12} Q${lx} ${fdy} ${lx + 12} ${fdy} L${shX + 16} ${fdy}`;
+  if (ladder) s += `<path d="${path}" fill="none" stroke="var(--ink)" stroke-width="8" stroke-linejoin="round"/><path d="${path}" fill="none" stroke="var(--sky)" stroke-width="4.5" stroke-linejoin="round"/><path d="${path}" fill="none" stroke="var(--ink)" stroke-width="4.5" stroke-dasharray="1.5 8" stroke-linejoin="round"/>`;
+  else s += `<path d="${path}" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linejoin="round"/>`;
+  if (S.bloc === 'feed') s += `<rect x="${fx + 2}" y="${fyy + 9}" width="26" height="16" rx="3" fill="var(--accent)"/><text x="${fx + 15}" y="${fyy + 21}" text-anchor="middle" ${mono} font-size="10" font-weight="600" fill="var(--accent-ink)" style="stroke:none">${S.ratio}:1</text>`;
+  s += `<text x="${lx + 10}" y="${Math.max(fyy + 40, fdy - 40)}" ${mono} font-size="14" font-weight="600" fill="var(--ink)">${fmtL(S.flen)}</text>
+    <text x="${lx + 10}" y="${Math.max(fyy + 56, fdy - 24)}" font-family="var(--body)" font-size="12" fill="var(--muted)">${esc(S.line.name)}</text>`;
+  s += `<path d="M${shX} ${gy} L${shX} ${shY} L${shX + shW / 2} ${shY - 26} L${shX + shW} ${shY} L${shX + shW} ${gy}" fill="var(--panel)" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>`;
+  const bx = shX + 16, tunX = shX + shW - 64;
+  if (S.bloc === 'shack') s += `<rect x="${bx}" y="${fdy - 11}" width="32" height="22" rx="4" fill="var(--accent)"/><text x="${bx + 16}" y="${fdy + 4}" text-anchor="middle" ${mono} font-size="11" font-weight="600" fill="var(--accent-ink)" style="stroke:none">${S.ratio}:1</text>`;
+  const cA = S.bloc === 'shack' ? bx + 32 : bx;
+  s += `<path d="M${cA} ${fdy} C${cA + 22} ${fdy + 20}, ${tunX - 22} ${fdy + 20}, ${tunX} ${fdy}" fill="none" stroke="var(--ink)" stroke-width="3"/>`;
+  s += `<rect x="${tunX}" y="${fdy - 14}" width="50" height="28" rx="4" fill="var(--ink)"/><text x="${tunX + 25}" y="${fdy + 4}" text-anchor="middle" font-family="var(--display)" font-size="12" font-weight="600" fill="var(--panel)" style="stroke:none">TUNER</text>`;
+  s += `</svg>`;
+  $('diagram').innerHTML = s;
+}
+
+// ================= Map =================
+function setupCanvas(cv, h) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 600;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px';
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return [ctx, w, h];
+}
+const PADL = 66, PADR = 10, PADT = 26;
+function mapRange() { const hi = Math.max(60, Math.ceil(S.flen * 1.8 / 10) * 10); return [3, hi]; }
+function renderMap() {
+  readColors();
+  const [a, b] = mapRange(), step = Math.max(0.25, (b - a) / 400);
+  const lens = []; for (let L = a; L <= b + 1e-9; L += step) lens.push(+L.toFixed(3));
+  const grid = S.bands.map((band, i) => lens.map(L => evalBand(band, ZS[i], S, L, S.ratio, false).worst));
+  mapData = { lens, grid, a, b };
+  const cv = $('map'), rows = S.bands.length + 1, rowH = 22, H = PADT + rows * rowH + 6 + 30;
+  const [ctx, W] = setupCanvas(cv, H);
+  const plotW = W - PADL - PADR, x = L => PADL + (L - a) / (b - a) * plotW, cw = plotW / lens.length + 0.6;
+  ctx.font = `600 12px ${C.mono}`;
+  const nB = S.bands.length, pB = S.bands.filter(x => x.prio).length;
+  ctx.fillStyle = C.muted; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText('all', PADL - 8, PADT + rowH / 2);
+  lens.forEach((L, j) => {
+    let c = 0, pc = 0; grid.forEach((r, i) => { if (r[j] <= S.tmax) { c++; if (S.bands[i].prio) pc++; } });
+    const hgt = nB ? (c / nB) * (rowH - 4) : 0;
+    ctx.fillStyle = c === nB && nB ? C.accent : (pB && pc === pB ? C.ok : C.off);
+    ctx.fillRect(x(L), PADT + rowH - 2 - hgt, cw, hgt);
+  });
+  S.bands.forEach((band, i) => {
+    const y = PADT + (i + 1) * rowH + 6;
+    ctx.fillStyle = band.prio ? C.ink : C.muted; ctx.fillText(band.n + 'm', PADL - 8, y + rowH / 2);
+    if (band.prio) { ctx.save(); ctx.font = '12px system-ui, sans-serif'; ctx.fillText('★', PADL - 8 - ctx.measureText(band.n + 'm').width - 4, y + rowH / 2); ctx.restore(); }
+    grid[i].forEach((w, j) => { ctx.fillStyle = statusColor(w, S.tmax); ctx.fillRect(x(lens[j]), y + 1, cw, rowH - 2); });
+  });
+  const da = toDisp(a), db = toDisp(b), sp = db - da, tick = [1, 2, 5, 10, 20, 25, 50, 100].find(t => sp / t <= 12) || 200;
+  ctx.fillStyle = C.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const yAx = PADT + rows * rowH + 12;
+  for (let t = Math.ceil(da / tick) * tick; t <= db + 1e-9; t += tick) ctx.fillText(t, x(fromDisp(t)), yAx);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; if (W >= 560) ctx.fillText(`feedline length, ${UNIT} · ${S.ratio}:1 balun`, PADL, 16);
+  if (S.flen >= a && S.flen <= b) {
+    ctx.fillStyle = C.ink; ctx.fillRect(x(S.flen) - 1.5, PADT - 4, 3, rows * rowH + 10);
+    ctx.textAlign = 'center'; ctx.fillText(fmtL(S.flen), Math.min(Math.max(x(S.flen), PADL + 40), W - 40), PADT - 8);
+  }
+  mapData.geom = { plotW, rowH };
+}
+function mapHit(ev) {
+  if (!mapData) return null;
+  const r = $('map').getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
+  const { a, b, lens } = mapData, { plotW, rowH } = mapData.geom;
+  if (px < PADL || px > PADL + plotW) return null;
+  const L = a + (px - PADL) / plotW * (b - a), j = Math.min(lens.length - 1, Math.max(0, Math.round((L - a) / (b - a) * (lens.length - 1))));
+  return { L: lens[j], j, row: Math.floor((py - PADT - 6) / rowH) - 1, px, py };
+}
+$('map').addEventListener('pointermove', ev => {
+  const h = mapHit(ev), tip = $('tip');
+  if (!h) { tip.hidden = true; return; }
+  let txt = fmtL(h.L);
+  if (h.row >= 0 && h.row < S.bands.length) txt += ` · ${S.bands[h.row].n} m · SWR ${fswr(mapData.grid[h.row][h.j])}`;
+  else txt += ` · ${mapData.grid.filter(r => r[h.j] <= S.tmax).length}/${S.bands.length} bands`;
+  tip.textContent = txt; tip.hidden = false;
+  const W = $('mapbox').clientWidth; tip.style.left = Math.min(Math.max(h.px, 110), W - 110) + 'px'; tip.style.top = h.py + 'px';
+});
+$('map').addEventListener('pointerleave', () => $('tip').hidden = true);
+$('map').addEventListener('click', ev => { const h = mapHit(ev); if (h) { setLen('flen', Math.round(h.L * 2) / 2); markCustom(); schedule(true); } });
+
+// ================= SWR chart =================
+const sweepF = []; for (let i = 0; i <= 150; i++) sweepF.push(1.8e6 * Math.pow(30 / 1.8, i / 150));
+let sweepZ = null, sweepKey = '';
+function startSweep() {
+  const key = geoKey(S.geo, S.ground);
+  if (key === sweepKey && sweepZ && sweepZ.every(Boolean)) { renderSWR(); return; }
+  sweepKey = key; sweepZ = new Array(sweepF.length).fill(null);
+  const job = ++sweepJob, g = S.geo, gr = S.ground; let i = 0;
+  const step = () => {
+    if (job !== sweepJob) return;
+    const t0 = performance.now();
+    while (i < sweepF.length && performance.now() - t0 < 30) { sweepZ[i] = antZ(sweepF[i], g, gr); i++; }
+    renderSWR();
+    if (i < sweepF.length) setTimeout(step, 0);
+  };
+  setTimeout(step, 0);
+}
+function renderSWR(skeleton) {
+  const cv = $('swr'), H = 320, [ctx, W] = setupCanvas(cv, H);
+  const pl = 46, pr = 12, pt = 10, pb = 30, pw = W - pl - pr, ph = H - pt - pb;
+  const fx = f => pl + Math.log(f / 1.8e6) / Math.log(30 / 1.8) * pw, sy = s => pt + (1 - Math.log10(Math.min(Math.max(s, 1), 100)) / 2) * ph;
+  ctx.font = `500 11px ${C.mono}`;
+  BANDS.forEach(b => { ctx.fillStyle = S.bands.some(x => x.n === b.n) ? C['accent-soft'] : C.sunk; ctx.fillRect(fx(b.lo * 1e6) - 1, pt, Math.max(3, fx(b.hi * 1e6) - fx(b.lo * 1e6) + 2), ph); });
+  ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.fillStyle = C.muted; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  [1, 2, 3, 5, 10, 20, 50, 100].forEach(s => { const y = sy(s); ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(W - pr, y); ctx.stroke(); ctx.fillText(s + ':1', pl - 6, y); });
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  [2, 3.5, 5.3, 7, 10, 14, 18, 21, 24.9, 28].forEach(m => { if (W < 520 && [5.3, 24.9, 18].includes(m)) return; ctx.fillText(m, fx(m * 1e6), pt + ph + 8); });
+  ctx.textAlign = 'right'; ctx.fillText('MHz', pl - 6, pt + ph + 8);
+  ctx.strokeStyle = C.bad; ctx.setLineDash([2, 3]); const yl = sy(S.tmax); ctx.beginPath(); ctx.moveTo(pl, yl); ctx.lineTo(W - pr, yl); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = C.bad; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(`your tuner ${S.tmax}:1`, pl + 4, yl - 2);
+  const legend = [];
+  if (!skeleton && sweepZ) {
+    const order = RATIOS.filter(r => r !== S.ratio).concat([S.ratio]);
+    order.forEach(r => {
+      const mine = r === S.ratio;
+      ctx.strokeStyle = mine ? C.accent : C.off; ctx.lineWidth = mine ? 2.6 : 1.4; ctx.beginPath();
+      let started = false;
+      sweepZ.forEach((z, i) => { if (!z) return; const s = swrRef(chain(z, sweepF[i], S, S.flen, r).zt, 50); const X = fx(sweepF[i]), Y = sy(s); started ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); started = true; });
+      ctx.stroke();
+      legend.push(`<span><i style="background:${mine ? 'var(--accent)' : 'var(--off)'};height:3px;vertical-align:3px"></i>${r}:1${mine ? ' (yours)' : ''}</span>`);
+    });
+  }
+  if (MEAS) {
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.beginPath(); let st = false;
+    MEAS.f.forEach((f, i) => { if (f < 1.8e6 || f > 30e6) return; const X = fx(f), Y = sy(MEAS.swr[i]); st ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); st = true; });
+    ctx.stroke(); ctx.setLineDash([]);
+    legend.push(`<span><i style="background:var(--ink);height:3px;vertical-align:3px"></i>measured: ${esc(MEAS.name)}</span>`);
+  }
+  legend.push(`<span><i style="background:var(--bad);height:2px;vertical-align:3px"></i>your tuner's limit</span>`);
+  $('swrLegend').innerHTML = legend.join('');
+}
+
+// ================= Measured sweep (.s1p / CSV) =================
+let MEAS = null;
+function parseSweep(text, name) {
+  const lines = text.split(/\r?\n/);
+  let mult = 1e9, fmt = 'MA', R0 = 50, isS1p = false;
+  const f = [], swr = [];
+  for (const raw of lines) {
+    const ln = raw.trim();
+    if (!ln || ln.startsWith('!')) continue;
+    if (ln.startsWith('#')) {
+      isS1p = true; const t = ln.toUpperCase().split(/\s+/);
+      if (t.includes('HZ')) mult = 1; if (t.includes('KHZ')) mult = 1e3; if (t.includes('MHZ')) mult = 1e6; if (t.includes('GHZ')) mult = 1e9;
+      if (t.includes('RI')) fmt = 'RI'; if (t.includes('DB')) fmt = 'DB'; if (t.includes('MA')) fmt = 'MA';
+      const ri = t.indexOf('R'); if (ri >= 0 && +t[ri + 1]) R0 = +t[ri + 1];
+      continue;
+    }
+    const v = ln.split(/[\s,;]+/).map(Number);
+    if (v.some(x => !isFinite(x))) continue;
+    if (isS1p && v.length >= 3) {
+      let gr, gi;
+      if (fmt === 'RI') { gr = v[1]; gi = v[2]; }
+      else { const mag = fmt === 'DB' ? Math.pow(10, v[1] / 20) : v[1], ang = v[2] * Math.PI / 180; gr = mag * Math.cos(ang); gi = mag * Math.sin(ang); }
+      const g = Math.min(Math.hypot(gr, gi), 0.999999);
+      f.push(v[0] * mult); swr.push((1 + g) / (1 - g));
+    } else if (!isS1p && v.length >= 2) {
+      const fr = v[0] > 1e5 ? v[0] : v[0] * 1e6;   // Hz or MHz
+      f.push(fr); swr.push(Math.max(1, v[1]));
+    }
+  }
+  if (f.length < 3) throw new Error('No sweep points found');
+  return { name, f, swr };
+}
+function measWorst(b) {
+  let w = 0, n = 0;
+  MEAS.f.forEach((f, i) => { if (f >= b.lo * 1e6 && f <= b.hi * 1e6) { w = Math.max(w, MEAS.swr[i]); n++; } });
+  if (!n) { // nearest point to band centre if the sweep is coarse
+    let bi = -1, bd = Infinity; MEAS.f.forEach((f, i) => { const d = Math.abs(f - b.fc); if (d < bd) { bd = d; bi = i; } });
+    if (bi >= 0 && bd < 0.6e6) w = MEAS.swr[bi]; else return null;
+  }
+  return w;
+}
+$('s1p').addEventListener('change', ev => {
+  const file = ev.target.files[0]; if (!file) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try { MEAS = parseSweep(String(rd.result), file.name); $('clearMeas').hidden = false; toast(`Loaded ${MEAS.f.length} points`); }
+    catch (e) { toast('That file has no readable sweep. Use a .s1p from NanoVNA Saver or a CSV of MHz, SWR.', true); }
+    try { localStorage.setItem(KEY + '.meas', JSON.stringify(MEAS)); } catch (e) { }
+    renderBoard(); renderSWR();
+    ev.target.value = '';
+  };
+  rd.readAsText(file);
+});
+$('clearMeas').addEventListener('click', () => { MEAS = null; $('clearMeas').hidden = true; try { localStorage.removeItem(KEY + '.meas'); } catch (e) { } renderBoard(); renderSWR(); });
+
+// ================= Cut list, export & details =================
+function cutItems() {
+  const g = S.geo, items = [];
+  if (S.mode === 'center') items.push(['Each leg', fmtL(g.a, 2), `${fmtL(g.a * 2, 2)} total${g.whip ? ' of whip' : ''}`]);
+  else items.push(['Short leg', fmtL(g.a, 2), 'from the feed point'], ['Long leg', fmtL(g.b, 2), 'from the feed point']);
+  const ang = a => a === 90 ? 'hanging down' : a === 45 ? 'sloped 45°' : 'straight out';
+  if (g.tailA > 0) items.push([S.mode === 'center' ? 'Left end wire' : 'Short-side wire', fmtL(g.tailA, 2), ang(g.tailAngA)]);
+  if (g.tailB > 0) items.push([S.mode === 'center' ? 'Right end wire' : 'Long-side wire', fmtL(g.tailB, 2), ang(g.tailAngB)]);
+  items.push(['Feedline', fmtL(S.flen, 2), `${S.line.name}, VF ${S.vf.toFixed(2)}`]);
+  items.push(['Balun', `${S.ratio}:1`, S.bloc === 'feed' ? 'at the feed point' : 'at the shack end']);
+  if (S.coax) items.push(['Coax to tuner', fmtL(S.coax.len, 2), S.coax.line.name]);
+  items.push([g.droop ? 'Apex height' : 'Height', fmtL(g.ht, 1), g.droop ? `legs ${g.droop}° down` : 'at the feed point']);
+  return items;
+}
+function renderCut() { $('cutList').innerHTML = cutItems().map(([a, b, c]) => `<div><span>${esc(a)}</span><b>${esc(b)}</b><em>${esc(c)}</em></div>`).join(''); }
+function toast(m, bad) { const t = $('toast'); t.textContent = m; t.style.color = bad ? 'var(--bad)' : 'var(--ok)'; clearTimeout(toast.t); toast.t = setTimeout(() => t.textContent = '', 3000); }
+function copyText(txt, okMsg) {
+  const fb = () => { const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(okMsg); } catch (e) { toast('Copy did not work here; select the text by hand', true); } ta.remove(); };
+  try { navigator.clipboard.writeText(txt).then(() => toast(okMsg), fb); } catch (e) { fb(); }
+}
+$('copyCut').addEventListener('click', () => {
+  const ev = EV[S.ratio], ok = S.bands.filter((b, i) => ev[i].worst <= S.tmax).map(b => b.n);
+  copyText(['Antenna cut list', ...cutItems().map(([a, b, c]) => `${a}: ${b} (${c})`), `Tunes with a ${S.tmax}:1 tuner: ${ok.join(', ')} m`].join('\n'), 'Cut list copied');
+});
+function maaText() {
+  const G = buildGeom(S.geo), pb = S.bands.find(b => b.prio) || S.bands[0] || BANDS[5];
+  const L = ['Doublet Feedline Planner export', '*', (pb.fc / 1e6).toFixed(3), '***Wires***', String(G.pts.length - 1)];
+  for (let i = 0; i + 1 < G.pts.length; i++) {
+    const p = G.pts[i], q = G.pts[i + 1];
+    L.push([p[0], p[1], p[2], q[0], q[1], q[2]].map(v => v.toFixed(4)).join(',\t') + ',\t' + G.radii[i].toExponential(3) + ',\t-1');
+  }
+  L.push('*** Source ***', '1,\t1', `w${G.feed}e,\t0.0,\t1.0`, '*** Load ***', '0,\t1', '*** Segmentation ***', '800,\t80,\t2.0,\t2',
+    '*** G/H/M/R/AzEl/X ***', `${S.ground.type === 'free' ? 0 : 2},\t0.0,\t0,\t50.0,\t120,\t60,\t0.0`, '###Comment###',
+    'Antenna along the Y axis; broadside along X. Z values are true heights above ground (height setting 0).',
+    `Feed at the end of wire ${G.feed}. Element ${S.geo.whip ? 'tapered whip 10 mm to 3 mm diameter' : (S.geo.radius * 2000).toFixed(2) + ' mm wire'}.`,
+    S.ground.type === 'free' ? 'Free space.' : `Set real ground in MMANA to dielectric ${S.ground.er}, conductivity ${S.ground.sigma * 1000} mS/m.`);
+  return L.join('\r\n') + '\r\n';
+}
+$('copyMaa').addEventListener('click', () => copyText(maaText(), 'MMANA-GAL model copied. Paste it into a new .maa file.'));
+let DL = null;
+(async () => { try { DL = window.claude?.use ? await window.claude.use('downloads') : null; } catch (e) { DL = null; } $('saveMaa').hidden = !DL; })();
+$('saveMaa').addEventListener('click', async () => {
+  if (!DL) return;
+  try { await DL.save({ filename: 'doublet-model.maa.txt', data: maaText() }); toast('Saved. Rename it to end in .maa'); }
+  catch (e) {
+    if (e && e.code === 'declined') return;
+    if (e && (e.code === 'unavailable' || e.code === 'host_unavailable' || e.code === 'not_granted')) { $('saveMaa').hidden = true; toast('Saving is not available here. Use Copy instead.', true); }
+    else if (e && e.code === 'rate_limited') toast('A save is already open. Try again in a moment.', true);
+    else toast('Could not save the file. Use Copy instead.', true);
+  }
+});
+function renderTable() {
+  $('tbody').innerHTML = S.bands.map((b, i) => {
+    const f = b.fc, za = antZ(f, S.geo, S.ground), c = chain(za, f, S, S.flen, S.ratio), e = EV[S.ratio][i];
+    const z = S.bloc === 'feed' ? za : c.zBal, vpk = Math.sqrt(2 * S.pwr * (z[0] ** 2 + z[1] ** 2) / Math.max(z[0], 0.01));
+    return `<tr><td>${b.prio ? '★' : ''}${b.n} m</td><td>${fz(za)}</td><td>${fz(c.zBal)}</td><td>${fz(c.zt)}</td><td>${fswr(c.swrLine)}</td><td>${fdb(c.lineDb + c.coaxDb)}</td><td>${fdb(c.balDb)}</td><td>${fdb(tunerLossDb(c.zt, f))}</td><td>${Math.round(Math.min(vpk, 99999)).toLocaleString()} V</td></tr>`;
+  }).join('');
+}
+
+// ================= Design finder =================
+function niceStep(range, maxN, ftSteps) {
+  const opts = UNIT === 'ft' ? ftSteps : ftSteps.map(v => ({ 0.5: 0.1, 1: 0.25, 2: 0.5, 5: 1, 10: 2 }[v] / FT));
+  return opts.find(v => range / v <= maxN) || opts[opts.length - 1];
+}
+function buildCandidates(s) {
+  const out = [];
+  if (s.mode === 'center') {
+    const lo = Math.max(6, getLen('sTmin') || 40), hi = Math.max(lo + 1, getLen('sTmax') || 135);
+    const step = niceStep(hi - lo, 70, [1, 2, 5, 10]);
+    const splits = $('tryOcf').checked ? [0.5, 0.42, 0.36, 0.33, 0.28, 0.22] : [0.5];
+    for (let t = lo; t <= hi + 1e-9; t += step) splits.forEach(r => { const a = r === 0.5 ? t / 2 : Math.round(t * r * 2) / 2; out.push([+a.toFixed(3), +(t - a).toFixed(3)]); });
+  } else {
+    const aMax = Math.max(1, getLen('sAmax') || 17), bMax = Math.max(1, getLen('sBmax') || 17);
+    const aLo = Math.max(1.5, aMax * 0.3), bLo = Math.max(1.5, bMax * 0.3);
+    const st = niceStep(Math.max(aMax - aLo, bMax - bLo), 40, [0.5, 1, 2, 5]);
+    for (let a = Math.round(aMax / st) * st; a >= aLo - 1e-9; a -= st) for (let b = Math.round(bMax / st) * st; b >= bLo - 1e-9; b -= st) if (a <= aMax + 1e-6 && b <= bMax + 1e-6) out.push([+a.toFixed(4), +b.toFixed(4)]);
+  }
+  return out;
+}
+$('fKeep').addEventListener('change', () => { $('fRangeFields').hidden = true; });
+$('fRange').addEventListener('change', () => { $('fRangeFields').hidden = false; });
+$('find').addEventListener('click', () => {
+  computeAll();
+  if (!S.bands.length) return;
+  const s = S, cands = buildCandidates(s), exact = isSimple(s.geo);
+  let flens;
+  if ($('fRange').checked) {
+    const lo = Math.max(1, getLen('sFmin') || 20), hi = Math.max(lo + 1, getLen('sFmax') || 100), st = niceStep(hi - lo, 160, [0.5, 1, 2]);
+    flens = []; for (let L = lo; L <= hi + 1e-9; L += st) flens.push(+L.toFixed(2));
+  } else flens = [s.flen];
+  const pool = []; let k = 0;
+  $('find').disabled = true; $('prog').hidden = false;
+  const tryLegs = (a, b, zfn) => {
+    const g = { ...s.geo, a, b }, zs = s.bands.map(band => band.freqs.map(f => zfn(f, g, s.ground)));
+    const local = [];
+    for (const r of RATIOS) for (const L of flens) {
+      const ev = s.bands.map((band, i) => evalBand(band, zs[i], s, L, r, false));
+      local.push({ a, b, flen: L, ratio: r, ev, ...scoreOf(ev, s.bands, s.tmax) });
+    }
+    local.sort((p, q) => q.score - p.score);
+    return local;
+  };
+  const finish = list => {
+    list.sort((p, q) => q.score - p.score);
+    if (list.length) { const top = list[0]; const good = list.filter(r => r.pok === top.pok && r.ok >= top.ok - 1); if (good.length >= 3) list = good; }
+    const picked = [];
+    for (const r of list) {
+      if (picked.every(o => Math.abs(o.a - r.a) + Math.abs(o.b - r.b) > 2.5 || Math.abs(o.flen - r.flen) > 6 || o.ratio !== r.ratio)) picked.push(r);
+      if (picked.length >= 8) break;
+    }
+    $('find').disabled = false; $('prog').hidden = true;
+    showResults(picked, s);
+  };
+  const tick = () => {
+    const t0 = performance.now();
+    while (k < cands.length && performance.now() - t0 < 45) {
+      const [a, b] = cands[k++];
+      pool.push(...tryLegs(a, b, exact ? antZ : antZfast).slice(0, 3));
+    }
+    $('prog').firstElementChild.style.width = (k / cands.length * (exact ? 100 : 70)) + '%';
+    if (k < cands.length) { setTimeout(tick, 0); return; }
+    if (exact) { finish(pool); return; }
+    // Re-score the best candidates with the full bent-wire model.
+    pool.sort((p, q) => q.score - p.score);
+    const seen = new Set(), short = [];
+    for (const r of pool) { const key = r.a + '|' + r.b; if (!seen.has(key)) { seen.add(key); short.push(r); } if (short.length >= 24) break; }
+    const refined = []; let j = 0;
+    const refine = () => {
+      const t1 = performance.now();
+      while (j < short.length && performance.now() - t1 < 45) { const r = short[j++]; refined.push(...tryLegs(r.a, r.b, antZ).slice(0, 3)); }
+      $('prog').firstElementChild.style.width = (70 + 30 * j / short.length) + '%';
+      if (j < short.length) setTimeout(refine, 0); else finish(refined);
+    };
+    setTimeout(refine, 0);
+  };
+  setTimeout(tick, 0);
+});
+function showResults(list, s) {
+  const box = $('results'); box.innerHTML = '';
+  const pn = s.bands.filter(b => b.prio).length;
+  list.forEach((r, i) => {
+    const center = Math.abs(r.a - r.b) < 0.01;
+    const spec = center ? `${fmtL(r.a + r.b)} center-fed` : `${fmtL(r.a)} + ${fmtL(r.b)} off-center`;
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'res';
+    btn.innerHTML = `<span class="rk">${i + 1}</span>
+      <span class="spec">${spec}<small>${fmtL(r.flen)} ${esc(s.line.name)} · ${r.ratio}:1 balun</small></span>
+      <span class="meta">${pn ? `★ ${r.pok}/${pn} priority · ` : ''}${r.ok}/${s.bands.length} bands · worst ${pn ? '★ ' : ''}SWR ${fswr(pn ? r.pworst : r.worst)} · avg loss ${fdb(r.avgLoss)}</span>
+      <span class="bands">${chipsHtml(r.ev, s)}</span>`;
+    btn.addEventListener('click', () => {
+      if (center) { setMode('center'); setLen('tlen', r.a + r.b); }
+      else { setMode('ocf'); setLen('legA', r.a); setLen('legB', r.b); }
+      setLen('flen', r.flen); setRatio(r.ratio);
+      markCustom(); schedule(true); window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    box.appendChild(btn);
+  });
+  if (!list.length) box.innerHTML = '<p class="sub" style="margin:0">No designs found. Widen the limits and try again.</p>';
+}
+
+// ================= Presets & persistence =================
+function applyPreset(id) {
+  const p = PRESET_BY_ID[id]; if (!p) return;
+  if (p.t) { setMode('center'); setLen('tlen', p.t); } else { setMode('ocf'); setLen('legA', p.a); setLen('legB', p.b); }
+  if (p.aMax) { setLen('sAmax', p.aMax); setLen('sBmax', p.bMax); }
+  setLen('ht', p.ht); $('droop').value = String(p.droop || 0);
+  $('wire').value = p.whip ? 'whip' : '1.628';
+  if (p.ground) $('ground').value = p.ground;
+  setLen('tailA', p.tailA || 0); setLen('tailB', p.tailB || 0);
+  $('tailAngA').value = String(p.tailAngA || 0); $('tailAngB').value = String(p.tailAngB || 0);
+  $('tailBox').open = !!(p.tailA || p.tailB);
+  const ft = p.ftype || 'win450'; $('ftype').value = ft; $('fvf').value = lineById(ft).vf;
+  setLen('flen', p.flen); setRatio(p.ratio); $('bloc').value = p.bloc || 'shack'; $('bloss').value = p.bloss || 'typical';
+  setLen('clen', p.clen || 0); if (p.clen) $('ctype').value = 'rg213';
+  BANDS.forEach(b => { $('on' + b.n).checked = p.bands.includes(b.n); $('pr' + b.n).checked = p.prio.includes(b.n); });
+  $('presetNote').textContent = p.note || '';
+  $('results').innerHTML = '<p class="sub" style="margin:0">Set your limits and press Find. Tap a result to load it.</p>';
+  schedule(true);
+}
+function markCustom() { $('preset').value = 'custom'; $('presetNote').textContent = ''; }
+const FIELDS = ['tlen', 'legA', 'legB', 'ht', 'droop', 'wire', 'ground', 'tailA', 'tailAngA', 'tailB', 'tailAngB', 'ftype', 'cz0', 'closs', 'flen', 'fvf', 'bloc', 'bloss', 'ctype', 'clen', 'tuner', 'pwr', 'sTmin', 'sTmax', 'sAmax', 'sBmax', 'sFmin', 'sFmax', 'preset'];
+const KEY = 'doubletPlanner.v6';
+function save() {
+  try {
+    const o = { unit: UNIT, mode: MODE, ratio: RATIO, f: {}, on: BANDS.filter(b => $('on' + b.n).checked).map(b => b.n), pr: BANDS.filter(b => $('pr' + b.n).checked).map(b => b.n) };
+    FIELDS.forEach(id => o.f[id] = $(id).value);
+    localStorage.setItem(KEY, JSON.stringify(o));
+  } catch (e) { }
+}
+function restore() {
+  try {
+    const m = JSON.parse(localStorage.getItem(KEY + '.meas') || 'null'); if (m && m.f) { MEAS = m; $('clearMeas').hidden = false; }
+  } catch (e) { }
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!o) return false;
+    if (o.unit === 'm') { UNIT = 'm'; document.querySelectorAll('.u').forEach(s => s.textContent = 'm'); $('uft').setAttribute('aria-pressed', 'false'); $('um').setAttribute('aria-pressed', 'true'); }
+    FIELDS.forEach(id => { if (o.f[id] != null && o.f[id] !== '') $(id).value = o.f[id]; });
+    BANDS.forEach(b => { $('on' + b.n).checked = o.on.includes(b.n); $('pr' + b.n).checked = o.pr.includes(b.n); });
+    setMode(o.mode || 'center'); setRatio(o.ratio || 4);
+    const p = PRESET_BY_ID[$('preset').value]; $('presetNote').textContent = p ? p.note : '';
+    return true;
+  } catch (e) { return false; }
+}
+
+// ================= Wiring =================
+document.querySelectorAll('.rack input, .rack select').forEach(el => {
+  if (el.id === 'preset' || el.closest('.chips')) return;
+  el.addEventListener('input', () => { if (!['tuner', 'pwr', 'bloss'].includes(el.id)) markCustom(); schedule(); });
+});
+$('preset').addEventListener('change', () => applyPreset($('preset').value));
+$('ftype').addEventListener('change', () => { const L = lineById($('ftype').value); $('fvf').value = L.vf; if (L.z0 === 50 && $('bloc').value === 'shack') $('bloc').value = 'feed'; schedule(true); });
+$('mCenter').addEventListener('click', () => { if (MODE === 'center') return; const t = getLen('legA') + getLen('legB'); setMode('center'); setLen('tlen', t); markCustom(); schedule(true); });
+$('mOcf').addEventListener('click', () => { if (MODE === 'ocf') return; const t = getLen('tlen'); setMode('ocf'); setLen('legA', t * 0.36); setLen('legB', t * 0.64); markCustom(); schedule(true); });
+document.querySelectorAll('[data-ratio]').forEach(b => b.addEventListener('click', () => { setRatio(+b.dataset.ratio); markCustom(); schedule(true); }));
+$('uft').addEventListener('click', () => setUnit('ft'));
+$('um').addEventListener('click', () => setUnit('m'));
+let lastW = 0;
+window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - lastW) < 2) return; lastW = window.innerWidth; clearTimeout(window.__rt); window.__rt = setTimeout(() => { if (S) { renderMap(); renderSWR(); } }, 120); });
+const redraw = () => { if (!S) return; readColors(); renderMap(); renderSWR(); };
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+readColors();
+if (restore()) schedule(true); else { $('preset').value = 'whip'; applyPreset('whip'); }
+if (document.fonts) document.fonts.ready.then(redraw);
+</script>
