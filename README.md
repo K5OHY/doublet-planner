@@ -2,6 +2,8 @@
 
 A single-page web tool by K5OHY for planning doublet, dipole, inverted-V, off-center-fed and whip-dipole antennas. It shows which bands a given tuner can match, where the power is lost (feedline, balun, coax, tuner), compares 1:1, 4:1 and 6:1 baluns, finds the best element and feedline lengths, and exports an MMANA-GAL model.
 
+**Try it:** https://k5ohy.github.io/doublet-planner/dist/ (runs in your browser, nothing to install). You can also download `dist/index.html` and open it directly.
+
 ## Layout
 
 | Path | What it is |
