@@ -69,6 +69,7 @@ const PRESETS = [
   ] },
 ];
 const PRESET_BY_ID = Object.fromEntries(PRESETS.flatMap(g => g.items).map(p => [p.id, p]));
+const DEFAULT_PRESET = 'd44';   // what a first-time visitor sees; saved setups are restored instead
 
 // ================= Units =================
 let UNIT = 'ft';
@@ -1033,7 +1034,7 @@ const redraw = () => { if (!S) return; readColors(); renderMap(); renderSWR(); }
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
 new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 readColors();
-if (restore()) schedule(true); else { $('preset').value = 'whip'; applyPreset('whip'); }
+if (restore()) schedule(true); else { $('preset').value = DEFAULT_PRESET; applyPreset(DEFAULT_PRESET); }
 // Some viewers (file previews, private windows) throw away saved settings on every open. Say so, so a reset is not a surprise.
 try { const t = KEY + '.probe'; localStorage.setItem(t, '1'); localStorage.removeItem(t); }
 catch (e) { $('presetNote').textContent = 'This viewer does not keep settings, so the planner starts from this preset each time it opens. Open the file in a normal browser tab to keep your changes. ' + $('presetNote').textContent; }
