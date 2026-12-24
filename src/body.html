@@ -116,13 +116,13 @@
 
   <div class="card" id="jumpCard">
     <h2>Jumper helper</h2>
-    <p class="sub">A short piece of the same feedline added in series moves the impedance at the tuner. These are the jumpers that help most with your current setup.</p>
+    <p class="sub">A short piece of the same feedline added in series moves the impedance at the tuner. These are the jumpers that help most with your current setup. Average line loss covers the bands your tuner can match, as in the summary at the top.</p>
     <div class="results" id="jumpers"></div>
   </div>
 
   <div class="card">
     <h2>Design finder</h2>
-    <p class="sub">Searches element length, feedline length and balun ratio together, keeping your shape, element and end wires. Designs are ranked by ★ priority bands first, then all bands, then lowest SWR and line loss.</p>
+    <p class="sub">Searches element length, feedline length and balun ratio together, keeping your shape, element and end wires. Designs are ranked by ★ priority bands first, then all bands, then lowest SWR and line loss. For off-center antennas with the line's outside modelled, searching a range of line lengths takes a minute or two.</p>
     <div class="finder">
       <div id="fCenter" class="row2">
         <label class="field"><span>Total length from, <span class="u">ft</span></span><input id="sTmin" data-len type="number" min="5" step="1" value="40"></label>
@@ -203,7 +203,7 @@
         <p><b>Feedline.</b> Ladder line and coax are lossy transmission lines with the extra loss from standing waves included. Window line's velocity factor and loss change when wet, so pick lengths from the middle of a good stretch on the map.</p>
         <p><b>Balun and tuner losses are not included.</b> The balun is treated as an ideal transformer, and the losses shown are for the feedline and any coax only. Balun loss depends on the core, the winding and the impedance it sees, and there is no measured data here to base a figure on. A real balun and tuner add some loss, most where “Balun sees” in the impedance table is far from the balun’s design impedance. Balun loss also lowers the SWR at the tuner, so a band that shows a very high SWR here may still tune on the air, with the extra power going into heat.</p>
         <p><b>Tuners.</b> A band counts as matchable when the SWR at the tuner stays within the tuner's rating across the whole band.</p>
-        <p><b>The feedline’s outside.</b> With “Line’s outside” on, the feedline is a wire in the model: straight down for the drop, then level to the balun, then the coax to the radio. Differential current runs in the line as a transmission line, and common-mode current runs on its outside. This matters most for off-center feeds and short lines, where it can change the SWR at the tuner several times over and fill in pattern nulls. Checked against NEC-2 with the ladder line modelled as two real wires: SWR at the tuner within about 20%, about as close as NEC agrees with itself at two segment sizes. The jumper helper and the feedline map keep the antenna side fixed while the line length changes, so lengths far from yours are approximate.</p>
+        <p><b>The feedline’s outside.</b> With “Line’s outside” on, the feedline is a wire in the model: straight down for the drop, then level to the balun, then the coax to the radio. Differential current runs in the line as a transmission line, and common-mode current runs on its outside. This matters most for off-center feeds and short lines, where it can change the SWR at the tuner several times over and fill in pattern nulls. Checked against NEC-2 with the ladder line modelled as two real wires: SWR at the tuner within about 20%, about as close as NEC agrees with itself at two segment sizes. Because the outside is part of an off-center antenna, changing the line length changes the antenna too. The jumper helper and the design finder solve each design they show at its own line length, so loading one gives the same numbers. The feedline map solves sample lengths and fills in between them.</p>
         <p><b>Not modeled.</b> Nearby objects, the mast, wire sag, and loss in the whip metal and its joints. The current balun’s choking is taken as 1 kΩ; real ones vary with band. The SWR range on each band tile shows the effect of a ±3% velocity factor error, typical of wet or different line. Check with an analyzer at the shack end before cutting the final lengths.</p>
       </div>
     </details>
