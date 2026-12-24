@@ -77,5 +77,15 @@ const inv = y => { const d = y[0] * y[0] + y[1] * y[1]; return [y[0] / d, -y[1] 
     check(`feedline model vs NEC two-wire line, ${fs} MHz`, ratio < 1.6, `SWR after 4:1 ${s1.toFixed(1)} vs NEC ${s2.toFixed(1)}`);
   }
 }
+// line loss against power bookkeeping from the voltage and current along the line (ABCD form)
+for (const [R, X] of [[27.3, -587], [81, -10]]) {
+  const f = 7.15e6, Z0 = 390, ft = 52, dB100 = 0.045 * Math.sqrt(7.15) + 0.0012 * 7.15, vf = 0.91;
+  const a = dB100 / 8.685889638 * ft / 100, b = 2 * Math.PI * f / (C0 * vf) * ft * 0.3048;
+  const ch = [Math.cosh(a) * Math.cos(b), Math.sinh(a) * Math.sin(b)], sh = [Math.sinh(a) * Math.cos(b), Math.cosh(a) * Math.sin(b)];
+  const mul = (p, q) => [p[0] * q[0] - p[1] * q[1], p[0] * q[1] + p[1] * q[0]];
+  const zc = mul([R, X], ch), zs = mul([R, X], sh), V = [zc[0] + Z0 * sh[0], zc[1] + Z0 * sh[1]], I = [zs[0] / Z0 + ch[0], zs[1] / Z0 + ch[1]];
+  const want = 10 * Math.log10((V[0] * I[0] + V[1] * I[1]) / R), got = lineXform([R, X], Z0, ft * 0.3048, vf, dB100, f).lossDb;
+  check(`line loss vs V·I power, ${R}${X < 0 ? '−' : '+'}j${Math.abs(X)} Ω`, Math.abs(got - want) < 0.005, `${got.toFixed(3)} vs ${want.toFixed(3)} dB`);
+}
 console.log(`\n${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

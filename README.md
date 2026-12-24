@@ -1,6 +1,6 @@
 # Doublet Feedline Planner
 
-A single-page web tool by K5OHY for planning doublet, dipole, inverted-V, off-center-fed and whip-dipole antennas. It shows which bands a given tuner can match, where the power is lost (feedline, balun, coax, tuner), compares 1:1, 4:1 and 6:1 baluns, finds the best element and feedline lengths, and exports an MMANA-GAL model.
+A single-page web tool by K5OHY for planning doublet, dipole, inverted-V, off-center-fed and whip-dipole antennas. It shows which bands a given tuner can match, how much power the feedline and coax lose, compares 1:1, 4:1 and 6:1 baluns, finds the best element and feedline lengths, and exports an MMANA-GAL model.
 
 **Try it:** https://k5ohy.github.io/doublet-planner/dist/ (runs in your browser, nothing to install). You can also download `dist/index.html` and open it directly.
 
@@ -11,8 +11,7 @@ A single-page web tool by K5OHY for planning doublet, dipole, inverted-V, off-ce
 | `src/core.js` | Constants, ground reflection, complex solver, fast straight-wire Hallén solver (`ocfZ`), lossy transmission line (`lineXform`), SWR |
 | `src/wire.js` | General bent-wire method-of-moments solver (`wireZ`): mixed-potential EFIE, rooftop basis, image ground. Handles tapered whips, droop, end wires |
 | `src/wires.js` | Same solver for several joined wires (`wiresSolve`), with ports and lumped loads, plus the far field (`farField`). Used for the feedline's outside and for radiation patterns |
-| `src/tuner.js` | L-network tuner loss estimate |
-| `src/app.js` | UI logic: presets, geometry builder, feed chain (balun loss model, line, coax), band board, jumper helper, design finder, feedline map, SWR chart, .s1p overlay, cut list, MMANA export |
+| `src/app.js` | UI logic: presets, geometry builder, feed chain (ideal balun, line, coax), band board, jumper helper, design finder, feedline map, SWR chart, .s1p overlay, cut list, MMANA export |
 | `src/head.html`, `src/body.html` | Styles and markup |
 | `build.sh` | Joins everything into `dist/index.html` (one self-contained file) |
 | `tests/` | `run.js` is the pass/fail suite (`node tests/run.js`). The other scripts are development studies |
@@ -22,7 +21,7 @@ A single-page web tool by K5OHY for planning doublet, dipole, inverted-V, off-ce
 ## Build and run
 
     ./build.sh
-    node tests/run.js        # 27 checks
+    node tests/run.js        # 29 checks
     open dist/index.html     # or serve with: python3 -m http.server -d dist
 
 No dependencies; the page loads only Google Fonts.
@@ -39,24 +38,15 @@ No dependencies; the page loads only Google Fonts.
 
 To rerun the references: `pip install PyNEC numpy scipy`, then `python3 validation/exact_cases.py`, `rp_nec.py` and `feedline_nec.py`.
 
-## Balun loss model
+## Losses
 
-The balun is modeled as an ideal transformer with a shunt loss resistance Rp and magnetizing inductance Lm on its antenna side:
-
-| Setting | Rp | Lm |
-|---|---|---|
-| Ideal | none | none |
-| Low loss | 4000 Ω | 80 µH |
-| Typical | 1500 Ω | 30 µH |
-| Lossy | 800 Ω | 20 µH |
-
-These values are estimates. The earlier claim that "Lossy" reproduces the whip dipole on the air did not hold up: it puts 14–16 dB of loss in the balun on 40 m and 30 m, which is more than 95 W of heat at 100 W. The autotuner match is explained by feedline common mode and the tuner itself. Calibrate against a NanoVNA sweep instead.
+The loss figures cover the feedline and any coax: matched loss from measurements or conductor-loss theory, plus the standard extra loss from standing waves. Balun and tuner losses are not included. Earlier versions had Low / Typical / High balun settings and a tuner figure, but those rested on assumed core resistance and coil Q rather than measurements, and the balun guess dominated the totals (10 of 12 dB for a 44 ft doublet on 40 m). Balun loss should come back only with measured data behind it.
 
 ## Not modeled
 
-Nearby objects, the mast, wire sag, loss in the whip metal and its joints. The current balun's common-mode choking is a fixed 1 kΩ.
+Balun and tuner loss, nearby objects, the mast, wire sag, loss in the whip metal and its joints. The current balun's common-mode choking is a fixed 1 kΩ.
 
 ## Ideas / to do
 
-- Measured NanoVNA data to calibrate balun loss per user
+- Balun loss from measured NanoVNA data
 - Host on GitHub Pages
