@@ -14,7 +14,7 @@ A single-page web tool by K5OHY for planning doublet, dipole, inverted-V, off-ce
 | `src/app.js` | UI logic: presets, geometry builder, feed chain (ideal balun, line, coax), band board, jumper helper, design finder, feedline map, SWR chart, .s1p overlay, cut list, MMANA export |
 | `src/head.html`, `src/body.html` | Styles and markup |
 | `build.sh` | Joins everything into `dist/index.html` (one self-contained file) |
-| `tests/` | `run.js` is the pass/fail suite (`node tests/run.js`). The other scripts are development studies |
+| `tests/` | `run.js` is the pass/fail suite (`node tests/run.js`). `page.js` checks in the real page that every jumper and design finder result gives the numbers it promised once applied. The other scripts are development studies |
 | `validation/` | Reference data: an independent exact-kernel solver (`exact.py`) for tapered and stepped wires, NEC-2 (PyNEC) patterns and a feedline common-mode study, plus the older NEC-2 cases |
 | `docs/` | Example MMANA-GAL models |
 
@@ -22,6 +22,7 @@ A single-page web tool by K5OHY for planning doublet, dipole, inverted-V, off-ce
 
     ./build.sh
     node tests/run.js        # 29 checks
+    node tests/page.js       # 12 checks in the built page; needs Playwright with Chromium
     open dist/index.html     # or serve with: python3 -m http.server -d dist
 
 No dependencies; the page loads only Google Fonts.

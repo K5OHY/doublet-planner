@@ -236,11 +236,11 @@ function systemZ(sol, split) {
   return [4 * sr / d, -4 * si / d];
 }
 const zCache = new Map();
-function antZ(f, g, ground) {
-  const key = f + '|' + geoKey(g, ground) + '|' + feedKey(FEED);
+function antZ(f, g, ground, F = FEED) {
+  const key = f + '|' + geoKey(g, ground) + '|' + feedKey(F);
   let z = zCache.get(key);
   if (!z) {
-    if (FEED.cm !== 'off') { const { sys, sol } = solveSystem(f, g, ground, FEED); z = systemZ(sol, sys.split); }
+    if (F.cm !== 'off') { const { sys, sol } = solveSystem(f, g, ground, F); z = systemZ(sol, sys.split); }
     else if (isSimple(g)) z = ocfZ(f, g.a * FT, g.b * FT, g.radius, g.ht * FT, ground);
     else { const G = buildGeom(g); z = wireZ(f, G.pts, G.radii, G.feed, ground); }
     zCache.set(key, z); if (zCache.size > 150000) zCache.clear();
@@ -250,8 +250,59 @@ function antZ(f, g, ground) {
 // Fast stand-in used to pre-rank finder candidates: same legs, straight and flat, uniform radius.
 function antZfast(f, g, ground) {
   const flat = { ...g, whip: false, droop: 0, tailA: 0, tailB: 0, radius: g.whip ? 0.0032 : g.radius, a: g.a + g.tailA * 0.75, b: g.b + g.tailB * 0.75 };
-  const F = FEED; FEED = { cm: 'off' };
-  try { return antZ(f, flat, ground); } finally { FEED = F; }
+  return antZ(f, flat, ground, { cm: 'off' });
+}
+// ---- Impedance against feedline length.
+// The line's outside is part of the antenna, so a different line length can mean a different impedance at the top
+// of the line. It does not when nothing of the outside is connected, or when both sides of the antenna are the
+// same: then no common-mode current flows, whatever the length.
+const sameSides = g => Math.abs(g.a - g.b) < 1e-6 && g.tailA === g.tailB && (!(g.tailA > 0) || g.tailAngA === g.tailAngB);
+const lengthMatters = (g, F) => F.cm !== 'off' && !(F.cm === 'perfect' && F.bloc === 'feed') && !sameSides(g);
+const bandZ = (g, ground, F, bands) => bands.map(b => b.freqs.map(f => antZ(f, g, ground, F)));
+const lenCache = new Map();
+const lenBase = (g, ground, F, bands) => geoKey(g, ground) + '|' + feedKey({ ...F, flen: 0 }) + '|' + bands.map(b => b.n + ':' + b.freqs.join(',')).join(';');
+function solveLen(base, g, ground, F, bands, L) {
+  const key = base + '|' + L;
+  let z = lenCache.get(key);
+  if (!z) { if (lenCache.size > 3000) lenCache.clear(); z = bandZ(g, ground, { ...F, flen: L }, bands); lenCache.set(key, z); }
+  return z;
+}
+// known: [[length, impedances], ...] sorted by length. Interpolates between solved lengths, on the nearest pair or
+// (cubic) the nearest four. Good for ranking lengths; anything shown as a result is solved at its own length.
+function lenInterp(known, cubic) {
+  return (i, L) => {
+    if (L <= known[0][0]) return known[0][1][i];
+    if (L >= known[known.length - 1][0]) return known[known.length - 1][1][i];
+    let k = 0; while (known[k + 1][0] <= L) k++;
+    const lo = cubic ? Math.max(0, Math.min(k - 1, known.length - 4)) : k, pts = known.slice(lo, lo + (cubic ? 4 : 2));
+    const w = pts.map((p, m) => pts.reduce((v, q, n) => n === m ? v : v * (L - q[0]) / (p[0] - q[0]), 1));
+    return known[k][1][i].map((_, m) => [0, 1].map(c => pts.reduce((v, p, n) => v + w[n] * p[1][i][m][c], 0)));
+  };
+}
+// The length a field holds once L is written to it. Suggestions are worked out at this length, so that applying
+// one gives the same numbers.
+const asEntered = L => fromDisp(roundDisp(toDisp(L)));
+// Picks the best entries of a list scored on interpolated impedances. Each is solved at its own length before it
+// is accepted; one that turns out worse goes back in the list at its true score.
+function pickSolved(list, { solve, apart, minScore = -Infinity, max, alive = () => true }, done) {
+  list = list.slice().sort((p, q) => q.score - p.score);
+  const picked = [];
+  const tick = () => {
+    if (!alive()) return;
+    const t0 = performance.now();
+    while (picked.length < max && list.length && performance.now() - t0 < 30) {
+      let r = list.shift();
+      if (r.score <= minScore) { list = []; break; }
+      if (!picked.every(o => apart(o, r))) continue;
+      if (!r.solved) r = { ...solve(r), solved: true };
+      if (r.score <= minScore) continue;
+      if (!list.length || r.score >= list[0].score - 2) picked.push(r);
+      else { let k = list.findIndex(q => q.score < r.score); list.splice(k < 0 ? list.length : k, 0, r); }
+    }
+    if (picked.length < max && list.length) setTimeout(tick, 0);
+    else done(picked.sort((p, q) => q.score - p.score));
+  };
+  tick();
 }
 // The balun is an ideal transformer: its loss is left out because there is no measured data to base it on.
 // antenna -> (balun at feed) -> feedline -> (balun at shack) -> coax -> tuner
@@ -295,6 +346,7 @@ const statusClass = (w, tmax) => w <= tmax ? 'ok' : w <= 32 ? 'warn' : 'bad';
 let S, ZS, EV = {}, mapData, timer, sweepJob = 0;
 function schedule(now) { clearTimeout(timer); $('busy').hidden = false; timer = setTimeout(computeAll, now ? 0 : 160); }
 function computeAll() {
+  lenJob++;   // stops background work for the previous settings
   S = readState();
   FEED = feedFrom(S);
   ZS = S.bands.map(b => b.freqs.map(f => antZ(f, S.geo, S.ground)));
@@ -310,7 +362,7 @@ function computeAll() {
   $('htLbl').firstChild.textContent = g.droop ? 'Apex height, ' : 'Feed point height, ';
   $('customLine').hidden = $('ftype').value !== 'custom';
   $('tailSum').textContent = (g.tailA || g.tailB) ? `${g.tailA ? fmtL(g.tailA) : '–'} / ${g.tailB ? fmtL(g.tailB) : '–'}` : 'none';
-  renderWarnings(); renderDiagram(); renderVerdict(); renderBoard(); renderJumpers(); renderMap(); startMapJob(); renderCut(); renderTable(); renderPattern(); save();
+  renderWarnings(); renderDiagram(); renderVerdict(); renderBoard(); renderJumpers(); renderMap(); startLenJob(); renderCut(); renderTable(); renderPattern(); save();
   renderSWR(true); startSweep();
   $('busy').hidden = true;
 }
@@ -376,45 +428,58 @@ function renderBoard() {
 }
 
 // ================= Jumper helper =================
+// avgLoss covers the bands the tuner can match, as in the summary at the top. The score counts every band's loss.
 function scoreOf(ev, bands, tmax) {
-  let ok = 0, pok = 0, pen = 0, loss = 0, pworst = 0, worst = 0;
+  let ok = 0, pok = 0, pen = 0, loss = 0, okLoss = 0, pworst = 0, worst = 0;
   ev.forEach((e, i) => {
     const p = bands[i].prio;
-    if (e.worst <= tmax) { ok++; if (p) pok++; }
+    if (e.worst <= tmax) { ok++; okLoss += e.loss; if (p) pok++; }
     pen += (p ? 3 : 1) * 20 * Math.log10(Math.min(e.worst, 1e4)); loss += e.loss;
     worst = Math.max(worst, e.worst); if (p) pworst = Math.max(pworst, e.worst);
   });
-  return { ok, pok, pworst, worst, avgLoss: ev.length ? loss / ev.length : 0, score: 1e5 * pok + 1e3 * ok - pen - 10 * loss };
+  return { ok, pok, pworst, worst, avgLoss: ok ? okLoss / ok : null, score: 1e5 * pok + 1e3 * ok - pen - 10 * loss };
 }
-function renderJumpers() {
-  const box = $('jumpers'); box.innerHTML = '';
-  if (!S.bands.length) return;
-  const base = scoreOf(EV[S.ratio], S.bands, S.tmax);
-  const st = UNIT === 'ft' ? 0.5 : 0.1 / FT, maxJ = 40;
-  const list = [];
-  for (let j = st; j <= maxJ + 1e-9; j += st) {
-    const ev = S.bands.map((b, i) => evalBand(b, ZS[i], S, S.flen + j, S.ratio));
-    list.push({ j: +j.toFixed(3), ev, ...scoreOf(ev, S.bands, S.tmax) });
-  }
-  list.sort((p, q) => q.score - p.score);
-  const picked = [];
-  for (const r of list) {
-    if (r.score <= base.score + 1) continue;
-    if (picked.every(o => Math.abs(o.j - r.j) > 2.5)) picked.push(r);
-    if (picked.length >= 3) break;
-  }
+const JUMP_MAX = 40;
+function jumperSamples() {
+  const xs = []; for (let L = Math.max(1, Math.floor(S.flen)); L <= Math.ceil(S.flen + JUMP_MAX); L++) xs.push(L);
+  return xs;
+}
+// With no zAt yet, the lengths are still being solved in the background (startLenJob calls back when they are ready).
+function renderJumpers(zAt) {
+  const box = $('jumpers');
+  if (!S.bands.length) { box.innerHTML = ''; return; }
   $('jumpCard').hidden = false;
-  if (!picked.length) { box.innerHTML = `<p class="sub" style="margin:0">${base.ok === S.bands.length ? 'Every selected band already tunes. No jumper needed.' : 'No jumper up to ' + fmtL(maxJ) + ' improves this setup. Try the other balun ratios or the design finder.'}</p>`; return; }
+  if (!zAt) {
+    if (lengthMatters(S.geo, FEED)) { box.innerHTML = '<p class="sub" id="jumpWait" style="margin:0">Solving the antenna at each line length…</p>'; return; }
+    zAt = i => ZS[i];
+  }
+  const s = S, F = FEED, ratio = S.ratio, job = lenJob, base = scoreOf(EV[ratio], s.bands, s.tmax);
+  const st = UNIT === 'ft' ? 0.5 : 0.1 / FT, list = [];
+  for (let j = st; j <= JUMP_MAX + 1e-9; j += st) {
+    const L = asEntered(s.flen + j);
+    list.push({ j, L, ...scoreOf(s.bands.map((b, i) => evalBand(b, zAt(i, L), s, L, ratio)), s.bands, s.tmax) });
+  }
+  pickSolved(list, {
+    solve: r => {
+      const zs = bandZ(s.geo, s.ground, { ...F, flen: r.L }, s.bands), ev = s.bands.map((b, i) => evalBand(b, zs[i], s, r.L, ratio));
+      return { j: r.j, L: r.L, ev, ...scoreOf(ev, s.bands, s.tmax) };
+    },
+    apart: (o, r) => Math.abs(o.j - r.j) > 2.5, minScore: base.score + 1, max: 3, alive: () => job === lenJob,
+  }, picked => showJumpers(picked, base));
+}
+function showJumpers(picked, base) {
+  const box = $('jumpers'); box.innerHTML = '';
+  if (!picked.length) { box.innerHTML = `<p class="sub" style="margin:0">${base.ok === S.bands.length ? 'Every selected band already tunes. No jumper needed.' : 'No jumper up to ' + fmtL(JUMP_MAX) + ' improves this setup. Try the other balun ratios or the design finder.'}</p>`; return; }
   const pn = S.bands.filter(b => b.prio).length;
   picked.forEach(r => {
     const fixed = S.bands.filter((b, i) => EV[S.ratio][i].worst > S.tmax && r.ev[i].worst <= S.tmax).map(b => b.n);
     const broke = S.bands.filter((b, i) => EV[S.ratio][i].worst <= S.tmax && r.ev[i].worst > S.tmax).map(b => b.n);
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'res';
     btn.innerHTML = `<span class="rk">+</span>
-      <span class="spec">${fmtL(r.j, UNIT === 'ft' ? 1 : 2)} jumper<small>total line ${fmtL(S.flen + r.j)}</small></span>
-      <span class="meta">${pn ? `★ ${r.pok}/${pn} · ` : ''}${r.ok}/${S.bands.length} bands · worst ${fswr(r.worst)} · avg line loss ${fdb(r.avgLoss)}${fixed.length ? ` · fixes ${fixed.join(', ')} m` : ''}${broke.length ? ` · loses ${broke.join(', ')} m` : ''}</span>
+      <span class="spec">${fmtL(r.j, UNIT === 'ft' ? 1 : 2)} jumper<small>total line ${fmtL(r.L)}</small></span>
+      <span class="meta">${pn ? `★ ${r.pok}/${pn} · ` : ''}${r.ok}/${S.bands.length} bands · worst ${fswr(r.worst)} · avg line loss ${r.avgLoss == null ? '–' : fdb(r.avgLoss)}${fixed.length ? ` · fixes ${fixed.join(', ')} m` : ''}${broke.length ? ` · loses ${broke.join(', ')} m` : ''}</span>
       <span class="bands">${chipsHtml(r.ev, S)}</span>`;
-    btn.addEventListener('click', () => { setLen('flen', S.flen + r.j); markCustom(); schedule(true); });
+    btn.addEventListener('click', () => { setLen('flen', r.L); markCustom(); schedule(true); });
     box.appendChild(btn);
   });
 }
@@ -494,52 +559,45 @@ function setupCanvas(cv, h) {
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return [ctx, w, h];
 }
 const PADL = 66, PADR = 10, PADT = 26;
-// With the line's outside modelled, the antenna impedance itself changes with the line length (the outside is
-// part of the antenna). The map then solves the whole system at sample lengths, coarse to fine, in the
-// background, and interpolates the top-of-line impedance between samples. The current length uses ZS exactly.
-let mapJob = 0; const mapZCache = new Map();
-const mapBase = () => geoKey(S.geo, S.ground) + '|' + feedKey({ ...FEED, flen: 0 }) + '|' + S.bands.map(b => b.n + ':' + b.freqs.join(',')).join(';');
+// Where the line length changes the antenna impedance, the lengths are solved in the background: first the ones the
+// jumper helper needs, then the map's, coarse to fine. The map interpolates between them. The current length uses ZS.
+let lenJob = 0;
 function mapSamples() {
   const [a, b] = mapRange(), st = Math.max(1, Math.ceil((b - a) / 80)), xs = [];
   for (let L = a; L <= b + 1e-9; L += st) xs.push(L);
   if (xs[xs.length - 1] < b) xs.push(b);
   return xs;
 }
-function mapZFn() {
-  if (FEED.cm === 'off') return i => ZS[i];
-  const base = mapBase(), known = mapSamples().filter(L => mapZCache.has(base + '|' + L)).map(L => [L, mapZCache.get(base + '|' + L)]);
-  known.push([S.flen, ZS]); known.sort((p, q) => p[0] - q[0]);
-  return (i, L) => {
-    let k = 0; while (k + 1 < known.length && known[k + 1][0] <= L) k++;
-    const [L0, z0] = known[k], nx = known[k + 1];
-    if (!nx || L <= L0) return (L < L0 ? known[0][1] : z0)[i];
-    const t = (L - L0) / (nx[0] - L0), z1 = nx[1];
-    return z0[i].map((z, m) => [z[0] + (z1[i][m][0] - z[0]) * t, z[1] + (z1[i][m][1] - z[1]) * t]);
-  };
+function solvedLens(xs) {
+  const base = lenBase(S.geo, S.ground, FEED, S.bands);
+  const known = xs.filter(L => L !== S.flen && lenCache.has(base + '|' + L)).map(L => [L, lenCache.get(base + '|' + L)]);
+  known.push([S.flen, ZS]); return known.sort((p, q) => p[0] - q[0]);
 }
-function startMapJob() {
-  const job = ++mapJob, note = $('mapNote');
-  if (FEED.cm === 'off') { note.hidden = true; return; }
-  const base = mapBase(), xs = mapSamples();
-  const order = [...xs.filter((_, k) => k % 4 === 0), ...xs.filter((_, k) => k % 4 === 2), ...xs.filter((_, k) => k % 2 === 1)];
-  const todo = order.filter(L => !mapZCache.has(base + '|' + L));
-  if (!todo.length) { note.hidden = true; return; }
-  if (mapZCache.size > 3000) mapZCache.clear();
-  const F0 = { ...FEED }, geo = S.geo, ground = S.ground, bands = S.bands;
-  let n = 0, last = performance.now();
+function startLenJob() {
+  const job = lenJob, note = $('mapNote');
+  if (!S.bands.length || !lengthMatters(S.geo, FEED)) { note.hidden = true; return; }
+  const F = FEED, { geo, ground, bands } = S, base = lenBase(geo, ground, F, bands);
+  const need = L => !lenCache.has(base + '|' + L), xs = mapSamples(), jump = jumperSamples();
+  const jumpTodo = jump.filter(need);
+  const mapTodo = [...xs.filter((_, k) => k % 4 === 0), ...xs.filter((_, k) => k % 4 === 2), ...xs.filter((_, k) => k % 2 === 1)].filter(L => need(L) && !jumpTodo.includes(L));
+  let n = 0, last = performance.now(), jumpers = false;
+  const total = jumpTodo.length + mapTodo.length;
   const tick = () => {
-    if (job !== mapJob) return;
+    if (job !== lenJob) return;
     const t0 = performance.now();
-    while (n < todo.length && performance.now() - t0 < 30) {
-      const L = todo[n++], F = { ...F0, flen: L };
-      mapZCache.set(base + '|' + L, bands.map(b => b.freqs.map(f => { const { sys, sol } = solveSystem(f, geo, ground, F); return systemZ(sol, sys.split); })));
+    while (n < total && performance.now() - t0 < 30 && (jumpers || n < jumpTodo.length)) {
+      solveLen(base, geo, ground, F, bands, n < jumpTodo.length ? jumpTodo[n] : mapTodo[n - jumpTodo.length]); n++;
     }
-    const done = n >= todo.length;
-    note.hidden = done; note.textContent = `Working out how the line's outside changes each length… ${Math.round(n / todo.length * 100)}%`;
+    if (!jumpers) {
+      if (n >= jumpTodo.length) { jumpers = true; renderJumpers(lenInterp(solvedLens(jump))); }
+      else if ($('jumpWait')) $('jumpWait').textContent = `Solving the antenna at each line length… ${Math.round(n / jumpTodo.length * 100)}%`;
+    }
+    const done = n >= total;
+    note.hidden = done; note.textContent = `Working out how the line's outside changes each length… ${Math.round(n / total * 100)}%`;
     if (done || performance.now() - last > 700) { last = performance.now(); renderMap(); }
     if (!done) setTimeout(tick, 0);
   };
-  note.hidden = false; note.textContent = "Working out how the line's outside changes each length…";
+  note.hidden = !total; note.textContent = "Working out how the line's outside changes each length…";
   setTimeout(tick, 30);
 }
 function mapRange() { const hi = Math.max(60, Math.ceil(S.flen * 1.8 / 10) * 10); return [3, hi]; }
@@ -547,7 +605,7 @@ function renderMap() {
   readColors();
   const [a, b] = mapRange(), step = Math.max(0.25, (b - a) / 400);
   const lens = []; for (let L = a; L <= b + 1e-9; L += step) lens.push(+L.toFixed(3));
-  const zAt = mapZFn();
+  const zAt = lengthMatters(S.geo, FEED) ? lenInterp(solvedLens(mapSamples())) : i => ZS[i];
   const grid = S.bands.map((band, i) => lens.map(L => evalBand(band, zAt(i, L), S, L, S.ratio).worst));
   mapData = { lens, grid, a, b };
   const cv = $('map'), rows = S.bands.length + 1, rowH = 22, H = PADT + rows * rowH + 6 + 30;
@@ -879,6 +937,7 @@ function buildCandidates(s) {
 }
 $('fKeep').addEventListener('change', () => { $('fRangeFields').hidden = true; });
 $('fRange').addEventListener('change', () => { $('fRangeFields').hidden = false; });
+const FIND_VARY = 12, FIND_STEP = 4;   // element lengths tried, and feet between solved line lengths
 $('find').addEventListener('click', () => {
   computeAll();
   if (!S.bands.length) return;
@@ -888,48 +947,73 @@ $('find').addEventListener('click', () => {
     const lo = Math.max(1, getLen('sFmin') || 20), hi = Math.max(lo + 1, getLen('sFmax') || 100), st = niceStep(hi - lo, 160, [0.5, 1, 2]);
     flens = []; for (let L = lo; L <= hi + 1e-9; L += st) flens.push(+L.toFixed(2));
   } else flens = [s.flen];
-  const pool = []; let k = 0;
+  const F = FEED, job = ++lenJob;   // the jumper and map work waits until the search is done
+  const pool = [], label = $('find').textContent; let k = 0;
   $('find').disabled = true; $('prog').hidden = false;
-  const tryLegs = (a, b, zfn) => {
-    const g = { ...s.geo, a, b }, zs = s.bands.map(band => band.freqs.map(f => zfn(f, g, s.ground)));
+  const progress = v => { $('prog').firstElementChild.style.width = v + '%'; $('find').textContent = `Searching… ${Math.round(v)}%`; };
+  // zAt(i, L): impedances of band i with line length L
+  const scoreLegs = (a, b, zAt, keep) => {
     const local = [];
     for (const r of RATIOS) for (const L of flens) {
-      const ev = s.bands.map((band, i) => evalBand(band, zs[i], s, L, r));
-      local.push({ a, b, flen: L, ratio: r, ev, ...scoreOf(ev, s.bands, s.tmax) });
+      local.push({ a, b, flen: L, ratio: r, ...scoreOf(s.bands.map((band, i) => evalBand(band, zAt(i, L), s, L, r)), s.bands, s.tmax) });
     }
-    local.sort((p, q) => q.score - p.score);
-    return local;
+    return local.sort((p, q) => q.score - p.score).slice(0, keep);
+  };
+  const legs = (a, b) => ({ ...s.geo, a, b });
+  // Same result, solved with exactly the lengths the fields will hold when it is loaded.
+  const solve = r => {
+    let a, b;
+    if (Math.abs(r.a - r.b) < 0.01) a = b = asEntered(r.a + r.b) / 2; else { a = asEntered(r.a); b = asEntered(r.b); }
+    const flen = asEntered(r.flen), zs = bandZ(legs(a, b), s.ground, { ...F, flen }, s.bands);
+    const ev = s.bands.map((band, i) => evalBand(band, zs[i], s, flen, r.ratio));
+    return { a, b, flen, ratio: r.ratio, ev, ...scoreOf(ev, s.bands, s.tmax) };
+  };
+  const good = list => {
+    const top = list[0], g = top ? list.filter(r => r.pok === top.pok && r.ok >= top.ok - 1) : [];
+    return g.length >= 3 ? g : list;
   };
   const finish = list => {
     list.sort((p, q) => q.score - p.score);
-    if (list.length) { const top = list[0]; const good = list.filter(r => r.pok === top.pok && r.ok >= top.ok - 1); if (good.length >= 3) list = good; }
-    const picked = [];
-    for (const r of list) {
-      if (picked.every(o => Math.abs(o.a - r.a) + Math.abs(o.b - r.b) > 2.5 || Math.abs(o.flen - r.flen) > 6 || o.ratio !== r.ratio)) picked.push(r);
-      if (picked.length >= 8) break;
-    }
-    $('find').disabled = false; $('prog').hidden = true;
-    showResults(picked, s);
+    pickSolved(good(list), {
+      solve, max: 8, apart: (o, r) => Math.abs(o.a - r.a) + Math.abs(o.b - r.b) > 2.5 || Math.abs(o.flen - r.flen) > 6 || o.ratio !== r.ratio,
+    }, picked => {
+      $('find').disabled = false; $('find').textContent = label; $('prog').hidden = true;
+      showResults(good(picked), s);
+      if (job === lenJob) startLenJob();
+    });
   };
   const tick = () => {
     const t0 = performance.now();
     while (k < cands.length && performance.now() - t0 < 45) {
-      const [a, b] = cands[k++];
-      pool.push(...tryLegs(a, b, exact ? antZ : antZfast).slice(0, 3));
+      const [a, b] = cands[k++], zs = s.bands.map(band => band.freqs.map(f => (exact ? antZ : antZfast)(f, legs(a, b), s.ground)));
+      pool.push(...scoreLegs(a, b, i => zs[i], 3));
     }
-    $('prog').firstElementChild.style.width = (k / cands.length * (exact ? 100 : 70)) + '%';
+    progress(k / cands.length * (exact ? 100 : 20));
     if (k < cands.length) { setTimeout(tick, 0); return; }
     if (exact) { finish(pool); return; }
-    // Re-score the best candidates with the full bent-wire model.
+    // Re-score the best element lengths with the full model. Where the line length changes the antenna impedance,
+    // that takes a solve every FIND_STEP feet of line for each of them.
     pool.sort((p, q) => q.score - p.score);
-    const seen = new Set(), short = [];
-    for (const r of pool) { const key = r.a + '|' + r.b; if (!seen.has(key)) { seen.add(key); short.push(r); } if (short.length >= 24) break; }
+    const seen = new Set(), tasks = []; let nVary = 0;
+    for (const r of pool) {
+      const key = r.a + '|' + r.b; if (seen.has(key)) continue;
+      const g = legs(r.a, r.b), vary = flens.length > 1 && lengthMatters(g, F);
+      if (vary && ++nVary > FIND_VARY) continue;
+      seen.add(key);
+      const lo = flens[0], span = flens[flens.length - 1] - lo, n = vary ? Math.max(1, Math.ceil(span / FIND_STEP)) : 0;
+      const known = [], base = lenBase(g, s.ground, F, s.bands);
+      for (let m = 0; m <= n; m++) tasks.push({ g, base, known, L: vary ? +(lo + span * m / n).toFixed(2) : flens[0], last: m === n });
+      if (seen.size >= 24) break;
+    }
     const refined = []; let j = 0;
     const refine = () => {
       const t1 = performance.now();
-      while (j < short.length && performance.now() - t1 < 45) { const r = short[j++]; refined.push(...tryLegs(r.a, r.b, antZ).slice(0, 3)); }
-      $('prog').firstElementChild.style.width = (70 + 30 * j / short.length) + '%';
-      if (j < short.length) setTimeout(refine, 0); else finish(refined);
+      while (j < tasks.length && performance.now() - t1 < 45) {
+        const t = tasks[j++]; t.known.push([t.L, solveLen(t.base, t.g, s.ground, F, s.bands, t.L)]);
+        if (t.last) refined.push(...scoreLegs(t.g.a, t.g.b, lenInterp(t.known, true), 40));
+      }
+      progress(20 + 75 * j / tasks.length);
+      if (j < tasks.length) setTimeout(refine, 0); else finish(refined);
     };
     setTimeout(refine, 0);
   };
@@ -944,7 +1028,7 @@ function showResults(list, s) {
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'res';
     btn.innerHTML = `<span class="rk">${i + 1}</span>
       <span class="spec">${spec}<small>${fmtL(r.flen)} ${esc(s.line.name)} · ${r.ratio}:1 balun</small></span>
-      <span class="meta">${pn ? `★ ${r.pok}/${pn} priority · ` : ''}${r.ok}/${s.bands.length} bands · worst ${pn ? '★ ' : ''}SWR ${fswr(pn ? r.pworst : r.worst)} · avg line loss ${fdb(r.avgLoss)}</span>
+      <span class="meta">${pn ? `★ ${r.pok}/${pn} priority · ` : ''}${r.ok}/${s.bands.length} bands · worst ${pn ? '★ ' : ''}SWR ${fswr(pn ? r.pworst : r.worst)} · avg line loss ${r.avgLoss == null ? '–' : fdb(r.avgLoss)}</span>
       <span class="bands">${chipsHtml(r.ev, s)}</span>`;
     btn.addEventListener('click', () => {
       if (center) { setMode('center'); setLen('tlen', r.a + r.b); }
