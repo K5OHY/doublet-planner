@@ -25,7 +25,7 @@ A single-page web tool by K5OHY for planning doublet, dipole, inverted-V, off-ce
     node tests/page.js       # 12 checks in the built page; needs Playwright with Chromium
     open dist/index.html     # or serve with: python3 -m http.server -d dist
 
-No dependencies; the page loads only Google Fonts.
+No dependencies; the page loads only Google Fonts and a small script that counts visits to the live page (no cookies).
 
 ## Accuracy
 
