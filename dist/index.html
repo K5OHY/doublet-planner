@@ -1,5 +1,5 @@
 <title>Doublet Feedline Planner</title>
-<script async src="https://k5ohy.github.io/bar.js"></script><!-- counts visits to the live page, no cookies; see K5OHY/k5ohy.github.io -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <style>
@@ -22,7 +22,8 @@
   --ok: #49B079; --ok-soft: #173326; --mid: #2D6A48; --warn: #E1AE48; --warn-soft: #3A2F16; --bad: #E2675B; --bad-soft: #3B1F1C; --off: #384652; color-scheme: dark }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
-body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.5; padding-inline: 16px; padding-block: 20px 48px }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.5; margin: 0; padding: 28px 24px 56px }
+#k5ohy-bar { margin: -28px -24px 28px } /* full width at the very top, cancelling the body padding */
 .wrap { max-width: 1340px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px }
 .top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between }
 .top h1 { font-family: var(--display); font-weight: 700; font-size: clamp(30px, 4vw, 44px); margin: 0; line-height: 1 }
@@ -151,7 +152,10 @@ p.hint { margin: 0 }
 .patgrid figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px }
 .patgrid figcaption { font-size: 12.5px; color: var(--muted) }
 .patstats { grid-template-columns: 1fr !important }
-</style><div class="wrap">
+</style><!-- top menu shared by the K5OHY apps; bar.js also counts visits (no cookies). The div must come before the script. See K5OHY/k5ohy.github.io -->
+<div id="k5ohy-bar" data-app="doublet" style="height:40px;background:#0b1412"><a href="https://k5ohy.github.io/" style="color:#ece6d9;font:700 17px/40px system-ui;padding:0 16px">K5OHY</a></div>
+<script async src="https://k5ohy.github.io/bar.js"></script>
+<div class="wrap">
 <div class="top">
   <div>
     <h1>Doublet Feedline Planner</h1>
